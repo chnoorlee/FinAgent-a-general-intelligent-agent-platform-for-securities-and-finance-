@@ -8,6 +8,8 @@
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-Proprietary-red)](LICENSE)
 
+[English](README.md) | [简体中文](README_CN.md)
+
 </div>
 
 ---
