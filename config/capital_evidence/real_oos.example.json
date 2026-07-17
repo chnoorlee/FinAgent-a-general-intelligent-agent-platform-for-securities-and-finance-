@@ -1,0 +1,16 @@
+{
+  "dataset_id": "replace-with-immutable-real-dataset-id",
+  "dataset_kind": "real",
+  "strategy_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "oos_days": 120,
+  "sharpe": 0.8,
+  "max_drawdown": 0.2,
+  "total_return": 0.01,
+  "benchmark_total_return": 0.0,
+  "transaction_cost_bps": 15,
+  "slippage_bps": 10,
+  "costs_include_stamp_duty": true,
+  "survivorship_bias_controlled": true,
+  "point_in_time_data": true,
+  "parameter_locked_before_oos": true
+}

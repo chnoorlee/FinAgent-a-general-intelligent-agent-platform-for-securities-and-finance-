@@ -1,0 +1,9 @@
+{
+  "account_id": "replace-with-paper-account",
+  "cash": 0,
+  "equity": 0,
+  "positions": [],
+  "orders": [],
+  "unmatched_event_count": 0,
+  "session_complete": true
+}

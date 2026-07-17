@@ -1,0 +1,26 @@
+{
+  "adapter_name": "replace-with-configured-adapter-name",
+  "adapter_code_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "test_report_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "environment": "broker_sandbox",
+  "reviewers": ["replace-reviewer-one", "replace-reviewer-two"],
+  "scenarios": [
+    "limit_order",
+    "cancel",
+    "partial_fill",
+    "disconnect_reconnect",
+    "duplicate_callback",
+    "rejected_order",
+    "price_limit",
+    "lot_size",
+    "kill_switch",
+    "reconciliation",
+    "account_snapshot",
+    "realtime_quote",
+    "quote_staleness",
+    "market_phase",
+    "daily_loss",
+    "exposure_and_turnover_limits"
+  ],
+  "no_open_critical_findings": true
+}

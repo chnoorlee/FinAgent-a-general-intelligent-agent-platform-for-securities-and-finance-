@@ -1,0 +1,23 @@
+defaults:
+  daily_calls: 500
+  daily_tokens: 1000000
+agents:
+  sentiment_t1:
+    daily_calls: 400
+    daily_tokens: 500000
+  event_review_t2:
+    daily_calls: 20
+    daily_tokens: 120000
+  fundamental_t2:
+    daily_calls: 60
+    daily_tokens: 600000
+  macro_t2:
+    daily_calls: 2
+    daily_tokens: 30000
+  debate_t2:
+    daily_calls: 90
+    daily_tokens: 900000
+  research_t2:
+    daily_calls: 20
+    daily_tokens: 300000
+

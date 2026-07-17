@@ -1,0 +1,15 @@
+.env
+.kill_switch
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+data/*.db
+data/*.db-*
+reports/*.md
+.artifacts/
+

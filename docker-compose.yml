@@ -1,0 +1,24 @@
+services:
+  finagent:
+    image: finagent-mvp:local
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      FINAGENT_DB_URL: ${FINAGENT_DB_URL:-sqlite:///data/finagent.db}
+    volumes:
+      - ./data:/app/data
+      - ./reports:/app/reports
+      - ./config:/app/config:ro
+      - ./prompts:/app/prompts:ro
+    ports:
+      - "127.0.0.1:8000:8000"
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL

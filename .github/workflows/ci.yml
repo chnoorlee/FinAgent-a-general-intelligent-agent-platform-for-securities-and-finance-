@@ -1,0 +1,37 @@
+name: FinAgent quality gates
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock.txt
+            requirements-dev.txt
+      - name: Install verified dependencies
+        run: |
+          python -m pip install -r requirements.lock.txt -r requirements-dev.txt
+          python -m pip install --no-deps -e .
+      - name: Static quality gates
+        run: |
+          python -m ruff format --check finagent scripts tests
+          python -m ruff check finagent scripts tests
+          python -m compileall -q finagent scripts
+      - name: Prompt contract and adversarial inventory
+        run: python scripts/validate_prompt_evals.py
+      - name: Unit and integration tests
+        run: python -m pytest -q
+      - name: Production image build gate
+        run: docker build --pull=false -t finagent-mvp:ci .

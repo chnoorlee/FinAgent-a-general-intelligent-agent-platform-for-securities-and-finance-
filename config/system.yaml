@@ -1,0 +1,32 @@
+pipeline:
+  candidate_target_range: [1800, 2200]
+  watch_pool_size: 200
+  selected_pool_size: 50
+  debate_pool_size: 30
+  portfolio_size: 20
+  rebalance_weekday: 0
+risk:
+  max_symbol_weight: 0.05
+  max_industry_weight: 0.20
+  min_20d_amount: 50000000
+  max_volatility_percentile: 0.99
+  max_live_daily_loss: 0.03
+  max_live_gross_exposure: 1.00
+  max_live_daily_turnover: 1.20
+  max_live_open_orders: 20
+  max_live_daily_orders: 50
+backtest:
+  train_ratio: 0.70
+  transaction_cost_bps: 15
+  slippage_bps: 10
+  annualization_days: 252
+live_gate:
+  min_oos_days: 120
+  min_oos_sharpe: 0.80
+  max_oos_drawdown: 0.20
+  min_paper_days: 60
+  max_data_staleness_days: 1
+  broker_account_max_age_seconds: 30
+  broker_quote_max_age_seconds: 5
+  max_live_report_age_hours: 24
+  max_live_limit_deviation: 0.02
