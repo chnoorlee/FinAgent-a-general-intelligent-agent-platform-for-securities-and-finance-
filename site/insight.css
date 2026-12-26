@@ -96,7 +96,8 @@
 .insight-news{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 24px;margin-top:14px}
 .insight-news h4{margin-bottom:1px}
 .insight-article{display:block;white-space:normal;padding:5px 0;line-height:1.6}
-.insight-article svg{display:inline;vertical-align:middle}
+.insight-article>span{display:grid;grid-template-columns:minmax(0,1fr) 14px;gap:5px}
+.insight-article svg{margin-top:4px}
 .insight-article small{margin-top:4px}
 .insight-article small b{font-weight:500;margin-left:5px;color:var(--amber)}
 .insight-news details .insight-article{border-top:1px solid var(--line);padding:8px 0}

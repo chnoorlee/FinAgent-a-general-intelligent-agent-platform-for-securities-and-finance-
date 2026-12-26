@@ -50,10 +50,10 @@ const percent=n=>n==null?'暂无':signed(n,2)+'%'
 const source=(row,label)=>`<a class="insight-link" target="_blank" rel="noopener noreferrer" href="${esc(row.url)}">${esc(row.source)} · ${label} ${icon('out',12)}</a>`
 const missing=label=>`<span class="insight-missing">${label}暂缺，未纳入解读</span>`
 
-function reports(f,flow){
+function reports(f,flow,session){
   const report=f?`<div class="insight-numbers">${[['营收',f.revenue,f.revenueYoY],['归母净利润',f.profit,f.profitYoY]].map(([label,value,yoy])=>
     `<div><span>${label}</span><strong>${amount(value)}</strong><small>同比 <b class="${tone(yoy)}">${percent(yoy)}</b></small></div>`
-  ).join('')}</div>${source(f,f.date+' 披露')}`:missing('近期财报')
+  ).join('')}</div>${source(f,f.date+' 披露'+(f.date>session?' · 收盘后':''))}`:missing('近期财报')
   const money=flow?`<div class="insight-numbers"><div><span>主力净流入</span><strong class="${tone(flow.net)}">${amount(flow.net,true)}</strong>
     <small>占成交额 ${percent(flow.pct)}</small></div></div>${source(flow,flow.date+' 收盘')}`:missing('同日资金流')
   return `<div class="insight-facts">
@@ -82,7 +82,7 @@ function evidenceView(data){
   return `<section class="insight-data" aria-label="资料来源与时间">
     <div class="insight-sources"><b>${icon('layers',15)}资料核对 · ${coverage(e)}/4</b>
       <span>${beijing(e.checkedAt)} 北京时间核对</span></div>
-    ${reports(e.financials,e.flow)}
+    ${reports(e.financials,e.flow,date)}
     <div class="insight-news">${headlines('新闻',e.news,date)}${headlines('公告',e.announcements,date)}</div>
     <div class="insight-caption">行情 · ${base}。新闻与公告仅分析标题，点击可查看原文。资金口径因数据商而异，不能识别交易者身份。</div>
   </section>`

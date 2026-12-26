@@ -99,6 +99,17 @@ test('a single DeepSeek request receives all four sources as data, without URLs 
   await assert.rejects(interpret(facts,'unused',()=>send(note),{...evidence,flow:null},session))
 })
 
+test('a disclosure title on estimated related-party transactions never licenses a forecast or approval claim',async()=>{
+  const data={...evidence,announcements:[{...evidence.announcements[0],title:'关于年度日常关联交易预计的公告'}]}
+  const item={...note,context:'公告涉及日常关联交易预计，报道关注公司业务。',risk:'需查阅关联交易预计公告原文，核实交易内容与定价依据。'}
+  assert.deepEqual(await interpret(facts,'unused',()=>send(item),data,session),item)
+  await assert.rejects(interpret(facts,'unused',()=>send(item),evidence,session))
+  for(const patch of [{context:'公告所涉关联交易预计提高收益。'},{risk:'关联交易尚待股东会审议。'},
+    {summary:'当日收跌，成交相对疲弱。'},{summary:'当日低开，尾盘有所回升。'},
+    {volume:'主力净流出与股价上涨方向一致。'}])
+    await assert.rejects(interpret(facts,'unused',()=>send({...item,...patch}),data,session))
+})
+
 test('missing evidence never permits attribution, unsupported trends or trading recommendations',async()=>{
   const newsOnly={...evidence,announcements:[],financials:null,flow:null}
   const observation={summary:'报道提到公司业务变化。',volume:'缺少当日有效报价，交易表现无法判断。',

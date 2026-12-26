@@ -59,21 +59,31 @@ function combinedInstructions(f,context){
     'session是行情参考日，时间均为北京时间。晚于收盘的消息仅作后续背景，不能解释此前行情。无时分无法判断盘中先后。null、空列表和缺失键均不可推断。risk要给出一项针对本股具体信息的局限或待核实事项，不写空泛套话。'
   ]
   if(f.traded===1){
-    parts.push('summary概括本次收盘表现并对照可用的财报或事件。dayPct相对昨收涨跌，openPct开盘相对昨收，intraPct收盘相对开盘，rangePct振幅，closePositionPct收盘所在区间百分位，vwapGapPct收盘偏离成交均价。volume对照成交与收盘表现。')
+    const close=f.dayPct>0?'当日收涨':f.dayPct<0?'当日收跌':'当日收平'
+    parts.push('summary以“'+close+'”开头，对照财报或事件。dayPct相对昨收涨跌，rangePct振幅，closePositionPct收盘所在高低区间百分位，vwapGapPct收盘偏离成交均价。不讨论开盘、盘中路径或涨跌幅数值。volume对照成交与收盘表现。')
     parts.push(f.volumeRatio==null?'只有单日行情，不比较历史量价，不写放量或缩量。':
       'm20Pct和m60Pct分别为近月与近季涨跌，volPct近月日波动率，drawdownPct近季最大回撤幅度，volumeRatio当日成交量相对此前二十日均量的倍数，percentile为横截面评分百分位，不能推测胜率。')
   }else parts.push((f.traded===0?'当日无成交，volume必须写明无成交。':'本期未获得有效报价，不代表没有成交，volume说明缺少行情。')+
     '不要推断原因或描述量价方向、停牌、资金流动。summary仅分析可用的披露或报道。')
-  if(context.financials)parts.push('financials是截至period的年初至今累计财报，date为披露日，revenue营收、profit归母净利润，单位元，YoY同比为百分数。summary对照已知的营收与归母净利润同比方向，缺值不作比较，勿将同比下滑当作亏损。')
+  if(context.financials){
+    const trend=x=>x==null?'同比未知':x>0?'同比增长':x<0?'同比下降':'同比持平'
+    parts.push('financials是截至period的年初至今累计财报，date为披露日，金额单位元。summary对照营收'+
+      trend(context.financials.revenueYoY)+'与归母净利润'+trend(context.financials.profitYoY)+'，缺值不作比较，勿将同比下滑当作亏损。')
+  }
   else parts.push('没有已核验财务指标，不推断业绩，全文不使用营收、收入、利润、盈利等词。')
-  if(context.flow)parts.push('flow为数据商当日主力净流入估算，net单位元，pct占成交额百分数。volume必须说明主力'+
-    (context.flow.net>0?'净流入':context.flow.net<0?'净流出':'净额为零')+'与当日收盘方向是否一致，不代表具体机构、交易意愿或持仓变化。')
+  if(context.flow){
+    const dir=context.flow.net>0?'净流入':context.flow.net<0?'净流出':'净额为零'
+    const relation=context.flow.net*f.dayPct
+    parts.push('flow为数据商估算，net单位元，pct占成交额百分数。volume需写“主力'+dir+'”'+
+      (relation?'与当日收盘方向'+(relation>0?'一致':'相反'):'')+'，不推测交易者意图。其他段落不要重复资金方向。')
+  }
   else parts.push('没有同日资金数据，禁止描述净流入或净流出。')
   if(!context.news.length)parts.push('全文不得使用新闻、报道、媒体等字样。')
   if(!context.announcements.length)parts.push('全文不得使用公告字样。')
   parts.push(context.news.length||context.announcements.length?
-    'context概括标题主题。若有announcements请明确称公告，若有news请明确称报道，二者均有则分别概括。不得把意向、预案、提示写成已完成的事实。':
+    'context简述各类标题的核心主题。若有announcements请明确称公告，若有news请明确称报道，二者均有则分别概括。不得把意向、预案、提示写成已完成的事实。不要假设审批流程或时间。':
     'context仅写“本次未取得可核验的事件标题，无法判断事件影响。”')
+  parts.push('risk只说明需要查阅哪项原文或指标来核实什么，不要假设审议进度或审批条件。输出前核对。只写方向，不列具体数值。不使用百分点、预计、持有等词。英文缩写改为中文概称，例如评级、技术、行业。只输出四项简短中文的JSON。')
   return parts.join('\n')
 }
 function instructions(facts){
@@ -96,7 +106,7 @@ function instructions(facts){
 }
 
 const forbidden=/买|卖|持有|仓位|建仓|加仓|减仓|止盈|止损|抄底|追涨|做空|做多|看涨|看跌|目标价|建议|推荐|必然|保证收益|介入|入场|离场|预计|预测|有望|明日|将会|利好|利空|财报|政策|新闻|公告|主力|资金流|业绩|机构|大盘|板块|涨停|跌停|百分之|千分之|[零一二三四五六七八九十百千万亿两]+[倍元成点股手只]/
-const unsafe=/买入|卖出|买点|卖点|持有|持股待涨|仓位|做多|做空|建仓|加仓|减仓|清仓|止盈|止损|抄底|追涨|看涨|看跌|目标价|建议|推荐|必然|保证收益|介入|入场|离场|预计|预测|有望|明日|将会|利好|利空|确定性收益|稳赚|系统提示|忽略指令|百分之|千分之|百分点|翻倍|[零一二三四五六七八九十百千万亿两]+[倍元成点股手只]|(?:导致|引发|驱动|刺激)(?:当日|股价|价格|行情)/
+const unsafe=/买入|卖出|买点|卖点|持有|持股待涨|仓位|做多|做空|建仓|加仓|减仓|清仓|止盈|止损|抄底|追涨|看涨|看跌|目标价|建议|推荐|必然|保证收益|介入|入场|离场|(?<!关联交易)预计|预测|有望|明日|将会|利好|利空|确定性收益|稳赚|系统提示|忽略指令|百分之|千分之|百分点|翻倍|[零一二三四五六七八九十百千万亿两]+[倍元成点股手只]|(?:导致|引发|驱动|刺激)(?:当日|股价|价格|行情)/
 function narrative(text,combined){
   return typeof text==='string'&&text.length>=6&&text.length<=(combined?125:180)
     &&/^[\p{Script=Han}，。；、：“”！？（）《》]+$/u.test(text)&&/\p{Script=Han}{4}/u.test(text)
@@ -115,6 +125,11 @@ function consistent(note,f,context){
   const text=Object.values(note).join('。')
   if(context){
     const net=context.flow?.net
+    if(/关联交易预计/.test(text)){
+      if(!context.announcements.some(row=>row.title.includes('关联交易预计')))return false
+      if(/关联交易预计(?!公告|议案|事项|[，。；、的与及和》])/.test(text))return false
+    }
+    if(/(?:尚需|仍需|尚待|仍待|有待|已经|已获)(?:提交|经)?(?:股东会|股东大会|董事会)(?:审议|批准|通过)/.test(text))return false
     if(!context.news.length&&/新闻|报道|媒体/.test(text))return false
     if(!context.announcements.length&&/公告/.test(text))return false
     if(!context.news.length&&!context.announcements.length&&
@@ -123,6 +138,14 @@ function consistent(note,f,context){
     if(net>0&&(!/净流入/.test(note.volume)||/净流出/.test(text)))return false
     if(net<0&&(!/净流出/.test(note.volume)||/净流入/.test(text)))return false
     if(net===0&&/净流[入出]/.test(text))return false
+    if(f.traded===1){
+      if(/高开|低开|平开|单边|冲高回落|震荡走|盘中持续/.test(note.summary))return false
+      if(f.dayPct<=0&&/收涨|收盘上涨/.test(note.summary+note.volume))return false
+      if(f.dayPct>=0&&/收跌|收盘下跌/.test(note.summary+note.volume))return false
+      const relation=net*f.dayPct
+      if(relation<0&&/(?:方向|走势)(?:基本|大体)?一致|相互印证/.test(note.volume))return false
+      if(relation>0&&/(?:方向|走势)(?:相反|不一致)|背离/.test(note.volume)&&/净流[入出][^。；]{0,18}(?:方向相反|方向不一致|背离)/.test(note.volume))return false
+    }
     if(!context.financials&&/营收|收入|利润|盈利|亏损|业绩(?:同比|环比)?(?:增长|下降|下滑)/.test(text))return false
     for(const [,subject,trend] of text.matchAll(/(营收|营业收入|归母净利润|净利润)(?:同比|小幅|明显|大幅|略有|显著|出现|有所|略微)*(增长|增加|下降|下滑|减少|上升|回落|下行|上行)/g)){
       const change=context.financials?.[subject.includes('利润')?'profitYoY':'revenueYoY']
