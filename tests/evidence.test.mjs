@@ -116,6 +116,8 @@ test('missing evidence never permits attribution, unsupported trends or trading 
     context:'报道聚焦业务进展。',risk:'标题无法反映完整内容。'}
   const run=patch=>interpret({traded:-1},'unused',()=>send({...observation,...patch}),newsOnly,session)
   assert.deepEqual(await run({}),observation)
+  await assert.rejects(run({volume:'收盘位置位于区间上沿。'}))
+  await assert.rejects(interpret({traded:0},'unused',()=>send({...observation,volume:'当日无成交，收盘位置位于区间上沿。'}),newsOnly,session))
   for(const patch of [{context:'公告披露重大资产重组。'},{summary:'今日股价上涨，市场表现活跃。'},
     {risk:'预计股价翻倍，可以继续持有。'},{summary:'营业收入增长十倍。'},{context:'已知营收十亿元。'},
     {context:'归母净利润同比大幅提升。'},{volume:'买盘承接偏强。'},{volume:'收盘上涨，交易活跃。'}])await assert.rejects(run(patch))

@@ -153,6 +153,7 @@ function consistent(note,f,context){
       if(/增长|增加|上升|上行/.test(trend)?!(change>0):!(change<0))return false
     }
     if(f.traded!==1&&/收涨|收跌|放量|缩量|停牌|涨停|跌停|交易活跃|(?:股价|价格|收盘|行情|今日|当日|市场|成交量)(?:表现|交易|小幅|大幅|明显|略有|出现|有所)*(?:上涨|下跌|上行|下行|走高|走低|活跃|反弹|回落|持平|放大|萎缩)/.test(text))return false
+    if(f.traded!==1&&/(?:收盘(?:价|位置)?|股价|价格)(?:位于|处于|在|靠近|接近|落在|高于|低于|远离)|(?:区间|日内)(?:上沿|下沿|上部|下部|高位|低位)/.test(text))return false
     if(f.traded===-1)return !/无成交|未成交|没有成交|无交易|未发生交易|未发生成交/.test(text)
   }
   if(!f.traded)return /无成交|未成交|没有成交|无交易|未发生交易|未发生成交/.test(text)
