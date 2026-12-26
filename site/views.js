@@ -25,6 +25,11 @@ function assessmentLine(data,stock) {
   const b=data.brief
   return matchesStock(b,data,stock)?esc(b.stocks[stock.id]):unavailable(data)
 }
+const archiveLink='<button class="link" data-action="archive">查看上次发布的收盘研究</button>'
+const coveredStocks=data=>data.stocks.filter(s=>matchesStock(data.brief,data,s))
+function coverageNote(data,count) {
+  return count ? `研究池或指标有变化，暂不展示整体解读。本期日报收录了 ${count} 只指标一致的个股解读。` : unavailable(data)
+}
 export function tape(data) {
   return `<section class="tape" aria-label="指数日线，红涨绿跌">
     ${data.indices.map(({name,values,change:delta},index)=>`<button class="card quote" data-index="${index}">
@@ -59,8 +64,8 @@ export function archive(b) {
 export function modelPanel(data) {
   const b=data.brief, ok=matchesBrief(b,data)
   return `<section class="card insight">${sectionTitle(icon('ai')+'DeepSeek 收盘解读', panelLink('report','完整日报'))}
-    <p>${ok?esc(b.summary):unavailable(data)}</p>
-    ${ok?`<small>AI 生成 · ${b.date} 收盘数据 · ${b.model} · 北京时间 ${stamp(b.generatedAt)}</small>`:b?'<button class="link" data-action="archive">查看上次发布的收盘研究</button>':''}
+    <p>${ok?esc(b.summary):coverageNote(data,coveredStocks(data).length)}</p>
+    ${ok?`<small>AI 生成 · ${b.date} 收盘数据 · ${b.model} · 北京时间 ${stamp(b.generatedAt)}</small>`:b?archiveLink:''}
   </section>`
 }
 
@@ -210,6 +215,7 @@ export function backtest(b, oos) {
 export function reportText(data) {
   const {stocks,brief:b,backtest,completed_date:date}=data
   const held=stocks.filter(s=>s.weight)
+  const covered=coveredStocks(data)
   const avg=stocks.reduce((sum,s)=>sum+s.mom_20d,0)/stocks.length
   const up=stocks.filter(s=>s.mom_20d>0).length
   const lines=[
@@ -218,13 +224,18 @@ export function reportText(data) {
     '## 研究池概览',
     `截至 ${date} 收盘，${stocks.length} 只有效样本中，${up} 只近 20 日上涨。近 20 日涨跌幅算术平均为 ${pct(avg,true)}。结果仅覆盖本期研究池。`,
     '## DeepSeek 解读 · AI 生成',
-    ...(matchesBrief(b,data)?[b.summary,'风险观察 · '+b.risk,`${b.model} · 生成于北京时间 ${stamp(b.generatedAt)}`]:[unavailable(data)]),
+    ...(matchesBrief(b,data)?[b.summary,'风险观察 · '+b.risk]:[coverageNote(data,covered.length)]),
     '## 研究组合',
     `按相对评分和集中度限制纳入 ${held.length} 只。单只上限 ${pct(data.limits.symbol)}，行业上限 ${pct(data.limits.industry)}，现金权重 ${pct(data.cash)}。以下为研究配置，无真实交易。`,
     ['| 标的 | 行业 | 分档 | 评分 | 20 日涨跌 | 权重 | 研究编号 |','|---|---|---|---:|---:|---:|---|',
     ...held.map(s=>`| ${s.name} ${s.symbol} | ${s.industry} | ${s.rating} | ${fmt(s.final_score*100)} | ${pct(s.mom_20d,true)} | ${pct(s.weight)} | ${s.decision_id} |`)].join('\n'),
     '## 独立动量策略验证',
     backtest?`样本外 ${backtest.out_of_sample.days} 个持有日，验证${backtest.oos_passes_gate?'通过':'未通过'}。历史表现与上述配置分开计算，固定股票池存在幸存者偏差。`:'本期完整数据不足，未进行回测。',
+    ...(covered.length?[
+      '## 个股解读 · '+covered.length+' 只',
+      `${b.model} · AI 生成于北京时间 ${stamp(b.generatedAt)} · 仅列出收盘日和全部输入指标均匹配的股票`,
+      ...covered.map(s=>`${s.name}（${s.symbol}）　${b.stocks[s.id]}`)
+    ]:[]),
     '## 数据口径',
     `${[...new Set(stocks.map(s=>s.source))].join(' / ')}前复权日线。以 20 日涨幅、60 日涨幅和低波动因子的相对排名按 45%、35%、20% 加权。模型仅解释已有指标，未加入财报、舆情或预测。`
   ]
@@ -234,6 +245,7 @@ export function report(data) {
   const lines=reportText(data).split('\n\n')
   return `<article class="card padded report">
     ${lines.map(line=>{
+      if(line.startsWith('## DeepSeek') && data.brief && !matchesBrief(data.brief,data))return `<h3>${esc(line.slice(3))}</h3>${archiveLink}`
       if(line.startsWith('## '))return `<h3>${esc(line.slice(3))}</h3>`
       if(line.startsWith('# '))return sectionTitle(esc(line.slice(2)),panelLink('risk','查看风控'))
       if(line.startsWith('|'))return `<div class="table-wrap" tabindex="0"><table>${line.split('\n').filter((_,i)=>i!==1).map((row,i)=>{

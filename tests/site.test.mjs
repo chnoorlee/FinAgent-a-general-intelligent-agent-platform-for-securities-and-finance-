@@ -69,11 +69,16 @@ test('missing, stale or mismatched observations cannot override current calculat
     data.brief=candidate
     const report=view.modelPanel(data)+view.reportText(data)
     assert.ok(!report.includes(brief.summary) && !report.includes(brief.risk))
+    assert.ok(!report.includes('（'+first.symbol+'）'))
+    assert.equal(report.includes('（'+second.symbol+'）'),candidate===changed)
+    assert.equal(view.report(data).includes('data-action="archive"'),candidate!==null)
     const detail=view.evidence(first,data)+view.assessment(first,data)
     assert.ok(!detail.includes(brief.stocks[first.id]))
     assert.ok(detail.includes(first.decision_id))
   }
   assert.ok(view.assessment(second,data).includes(brief.stocks[second.id]))
+  assert.match(view.reportText(data),/个股解读 · 23 只/)
+  assert.ok(view.archive(brief).includes(brief.summary))
 })
 
 test('screening and sorting do not mutate the ranked research pool',()=>{
@@ -95,6 +100,8 @@ test('report identifies held rows and displays the independent validation period
   const data=fixture()
   const {brief,backtest:b}=data
   const md=view.reportText(data)
+  assert.match(md,/个股解读 · 24 只/)
+  assert.ok(!view.report(data).includes('data-action="archive"'))
   assert.doesNotMatch(view.risk(data)+view.report(data),/NaN|undefined|Infinity/)
   for (const s of data.stocks) assert.equal(md.includes(s.decision_id),s.weight>0)
   for (const text of [brief.summary,brief.risk,brief.model,b.out_of_sample.days+' 个持有日']) assert.ok(md.includes(text))

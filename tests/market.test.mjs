@@ -157,6 +157,13 @@ test('bounded concurrency and stable partial coverage when one provider pair fai
   assert.deepEqual(indices.map(i=>i.name),benchmarks.map(i=>i.name))
 })
 
+test('stop new requests when no benchmark can establish a calendar',async t=>{
+  const fetch=useFeed(t,()=>{throw new Error('offline')})
+  const market=await loadMarket({spacing:1})
+  assert.deepEqual(market.failed,[...benchmarks,...universe].map(item=>item.id))
+  assert.equal(fetch.mock.callCount(),benchmarks.length*2)
+})
+
 test('an expired request budget marks every unrequested quote unavailable',async t=>{
   const fetch=useFeed(t,()=>{
     Date.now.mock.mockImplementation(()=>Date.parse('2026-12-26T00:00:15Z'))

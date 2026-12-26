@@ -138,19 +138,28 @@ export function loadBars(id, preferBackup=false) {
   return pending.get(id)
 }
 
-export async function loadMarket({progress,queueMs=12000}={}) {
+export async function loadMarket({progress,queueMs=12000,spacing=0}={}) {
   const requests = [...benchmarks, ...universe]
   const results = []
   // Stop queuing work after a shared deadline. A fully unreachable source must
   // not multiply both network timeouts by all seven batches.
   const deadline = Date.now() + queueMs
   let cursor = 0, completed = 0, fallbacks = 0
+  let nextRequest=Date.now()
   async function worker() {
     while (cursor < requests.length && Date.now() < deadline) {
       const slot = cursor++
       const item = requests[slot]
+      if (spacing>0) {
+        const wait=Math.max(0,nextRequest-Date.now())
+        nextRequest=Math.max(Date.now(),nextRequest)+spacing
+        if (wait) await new Promise(resolve=>setTimeout(resolve,wait))
+        if (Date.now()>=deadline)break
+      }
+      // Without any index, there is no reference calendar for the research pool.
+      if (benchmarks.every((_,i)=>results[i]===null)) break
       try {
-        const bars = await loadBars(item.id, fallbacks>=3)
+        const bars = await loadBars(item.id, fallbacks>=2)
         if (bars.source==='东方财富') fallbacks++
         results[slot] = {...bars,...item}
       } catch {

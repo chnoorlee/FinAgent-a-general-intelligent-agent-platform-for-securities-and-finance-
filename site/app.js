@@ -277,9 +277,24 @@ function showFailure(brief) {
   document.addEventListener('click',onClick)
   dialog.onclose=()=>clearPlots(dialog)
 }
+const publication=getBrief()
+publication.then(brief=>{
+  if(!brief||!$('#loading'))return
+  $('#loading').insertAdjacentHTML('afterend',`<section class="card insight">
+    <h2>${icon('ai')}DeepSeek 收盘存档 · ${esc(brief.date)}</h2>
+    <p>${esc(brief.summary)}</p><p>风险观察 · ${esc(brief.risk)}</p>
+    <small>历史解读由 AI 生成，尚未与本次行情核对。</small></section>`)
+})
 const [market,brief]=await Promise.all([loadMarket({
-  progress:(n,total)=>{ $('main [role="status"]').textContent='正在核对沪深行情与交易日期　'+n+' / '+total }
-}),getBrief()])
+  spacing:175,queueMs:18000,
+  progress:(n,total)=>{
+    const progress=$('#loading progress')
+    if(!progress)return
+    progress.max=total
+    progress.value=n
+    if(n===1 || n%5===0 || n===total) $('#loading [role="status"]').textContent='正在检查交易日期与数据完整性　'+n+' / '+total
+  }
+}),publication])
 try { data=liveResearch(market) }
 catch(error) {
   console.warn(error.message)

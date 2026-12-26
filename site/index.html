@@ -36,7 +36,11 @@
       </div>
     </header>
     <main id="content" tabindex="-1">
-      <p role="status">正在获取沪深行情并核对交易日期…</p>
+      <section id="loading" class="card padded">
+        <h2><span data-icon="layers"></span>正在核对沪深行情</h2>
+        <p role="status">正在获取指数与个股日线…</p>
+        <progress aria-label="行情核对进度" max="34" value="0"></progress>
+      </section>
       <noscript>请启用 JavaScript 以查看投研工作台。</noscript>
     </main>
     <footer>FinAgent · 行情可能延迟，AI 解读可能有误。仅供研究，不构成投资建议。</footer>
