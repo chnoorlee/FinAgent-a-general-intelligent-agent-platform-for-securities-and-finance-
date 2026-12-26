@@ -10,7 +10,49 @@ function tradingDate(d){
 }
 const numeric=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite)
 const copy=s=>typeof s==='string'&&s.length>0&&s.length<=600&&!/[<>&"\u0000-\u001F]/.test(s)
-const validMetrics=(v,days)=>v?.days===days&&['total_return','annual_return','annual_volatility','max_drawdown','sharpe','annual_turnover','win_rate'].every(k=>Number.isFinite(v[k]))
+// The first close of each interval is the base for its first return and its own peak.
+function validMetrics(v,path,start){
+  const days=path.length-1-start
+  if(v?.days!==days||!Number.isFinite(v.annual_turnover)||v.annual_turnover<0)return false
+  let peak=path[start],drawdown=0
+  const returns=[]
+  for(let i=start+1;i<path.length;i++){
+    peak=Math.max(peak,path[i])
+    drawdown=Math.max(drawdown,1-path[i]/peak)
+    returns.push(path[i]/path[i-1]-1)
+  }
+  const ratio=path.at(-1)/path[start]
+  const avg=returns.reduce((a,r)=>a+r,0)/days
+  const sd=Math.sqrt(returns.reduce((a,r)=>a+(r-avg)**2,0)/days)
+  const derived={
+    total_return:ratio-1,annual_return:ratio**(252/days)-1,
+    annual_volatility:sd*Math.sqrt(252),sharpe:sd>1e-12?avg/sd*Math.sqrt(252):0,
+    max_drawdown:drawdown,win_rate:returns.filter(r=>r>0).length/days
+  }
+  return Object.entries(derived).every(([k,x])=>Number.isFinite(v[k])&&Math.abs(v[k]-x)<=1e-9)
+}
+
+function checkRanks(scores){
+  scores.sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id))
+  const n=scores.length
+  let priorMin=Infinity
+  for(let i=0;i<n;){
+    let end=i,low=Infinity,high=-Infinity
+    while(end<n&&scores[end].score===scores[i].score){
+      const s=scores[end++]
+      const signal=s.contributions.reduce((sum,x)=>sum+x,0)
+      low=Math.min(low,signal)
+      high=Math.max(high,signal)
+      s.rank=i+1
+    }
+    const midrank=50*(1+(n-i-end)/(n-1))
+    check(Math.abs(scores[i].score-midrank)<=1e-9,'评分百分位')
+    // Each sum has five terms rounded to nine decimals. Two sums can differ by 5e-9.
+    check(high-low<=5.1e-9&&high-priorMin<=5.1e-9,'贡献排序')
+    priorMin=Math.min(priorMin,low)
+    i=end
+  }
+}
 export function decodeStudy(p,now=Date.now()){
   const {date,calendar,rows,model:m,backtest:b}=p||{}
   check(p?.version===1&&tradingDate(date)&&Date.parse(date+'T15:00:00+08:00')<=now,'收盘日期')
@@ -28,11 +70,9 @@ export function decodeStudy(p,now=Date.now()){
   check(['rebalances','minEligible','maxEligible','skippedBuys','blockedSells','stalePositions','staleMarks']
     .every(k=>Number.isSafeInteger(b[k])&&b[k]>=0)&&b.minEligible<=b.maxEligible&&b.maxEligible<=b.universe,'调仓统计')
   for(const line of [b.strategy,b.benchmark])check(numeric(line,days+1)&&line[0]===1&&line.every(v=>v>0),'净值')
-  check(validMetrics(b.full,days)&&validMetrics(b.out_of_sample,days-Math.floor(days*.7))
-    &&Math.abs(b.full.total_return-b.strategy.at(-1)+1)<1e-6,'收益指标')
+  check(validMetrics(b.full,b.strategy,0)&&validMetrics(b.out_of_sample,b.strategy,Math.floor(days*.7)),'收益指标')
   const oos=b.out_of_sample
-  check(Math.abs(oos.total_return-b.strategy.at(-1)/b.strategy[Math.floor(days*.7)]+1)<1e-6
-    &&b.oos_passes_gate===(oos.days>=120&&oos.sharpe>=.8&&oos.max_drawdown<=.2&&oos.total_return>0),'样本外检验')
+  check(b.oos_passes_gate===(oos.days>=120&&oos.sharpe>=.8&&oos.max_drawdown<=.2&&oos.total_return>0),'样本外检验')
   const scores=[],missing=[],byCode=new Map()
   const counts={sh:0,sz:0,bj:0}
   for(const row of rows){
@@ -61,7 +101,6 @@ export function decodeStudy(p,now=Date.now()){
     &&new Set(b.holdings.map(s=>s.id)).size===b.holdings.length
     &&b.holdings.filter(h=>h.stale).length===b.stalePositions
     &&Math.abs(b.holdings.reduce((sum,h)=>sum+h.weight,b.cash)-1)<1e-6,'回测持仓')
-  scores.sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id))
-  scores.forEach((s,i)=>{s.rank=i&&s.score===scores[i-1].score?scores[i-1].rank:i+1})
+  checkRanks(scores)
   return {date,calendar,total:rows.length,model:m,backtest:b,byCode,scores,missing,counts}
 }

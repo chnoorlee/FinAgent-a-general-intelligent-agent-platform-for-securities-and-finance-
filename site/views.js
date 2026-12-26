@@ -4,7 +4,7 @@ import {icon, fmt, signed, pct, esc, tone, ribbon} from './ui.js'
 import {spark, movingAverage} from './chart.js'
 
 export const routes = {
-  market:'全市场', desk:'投研工作台', map:'收盘全景', screen:'研究选股', star:'我的自选',
+  market:'全市场', desk:'AI 深度评分', map:'精选解读', screen:'智能选股', star:'我的自选',
   risk:'组合风控', test:'策略回测', report:'研究日报'
 }
 export const star = (s,fav) => `<button class="icon-only star" data-star="${s.symbol}" aria-pressed="${fav.has(s.symbol)}" aria-label="${fav.has(s.symbol)?'移出':'加入'}自选 ${esc(s.name)}">${icon('star')}</button>`
@@ -175,7 +175,7 @@ export const periods = {20:'1个月',60:'3个月',120:'6个月',250:'1年'}
 export const periodOptions = range => `<div class="switch" aria-label="走势区间">${Object.entries(periods).map(([v,t])=>`<button data-range="${v}" aria-pressed="${Number(v)===range}" title="${v} 个交易日">${t}</button>`).join('')}</div>`
 export function quotePanel(s,fav,range,expanded=false,candles=false,averages=true) {
   const legend=[5,20].map(days=>{
-    const value=movingAverage(s.close,days).at(-1)
+    const value=s.sessionMA?s.sessionMA.find(m=>m.period===days).points.at(-1):movingAverage(s.close,days).at(-1)
     return `<span>MA${days} <b>${value===null?'—':fmt(value)}</b></span>`
   }).join('')
   const close=s.close.at(-1), delta=s.change
@@ -201,15 +201,15 @@ export function quotePanel(s,fav,range,expanded=false,candles=false,averages=tru
     </div>
     <div class="plot"></div>
     <div class="chart-stats">
-      <span>区间涨跌 ${changeText(close/s.close.at(-range-1)-1)}</span>
+      <span>${s.close.length<=range?`实际 ${s.close.length} 根日线`:"区间涨跌"} ${s.close.length>1?changeText(close/(s.close.at(-range-1)??s.close[0])-1):"—"}</span>
       <span>${s.partial?'区间高点':'最高收盘'} <strong>${fmt(Math.max(...s.close.slice(-range-1)))}</strong></span>
       <span>${s.partial?'区间低点':'最低收盘'} <strong>${fmt(Math.min(...s.close.slice(-range-1)))}</strong></span>
       <span>成交量 <strong>${fmt(s.volume.at(-1)/10000)} 万股</strong></span>
     </div>
-    <small class="basis">${esc(s.source)} · ${esc(s.asOf)} · ${s.partial?'盘中，区间统计包含最新价，可能延迟':'前复权日线'} · 元</small>
+    <small class="basis">${esc(s.source)} · ${esc(s.asOf)} · ${s.adjusted===false?'不复权日线':'前复权日线'}${s.partial?' · 盘中，可能延迟':''} · 元</small>
   </section>`
 }
-function dial(score) {
+export function dial(score) {
   const ticks=Array.from({length:51},(_,i)=>{
     const color=i<=score/2?'var(--plot)':'var(--track)'
     return `<path d="M60 4v${i%5?7:10}" transform="rotate(${-130+i*5.2} 60 60)" stroke="${color}" stroke-width="2.6"/>`

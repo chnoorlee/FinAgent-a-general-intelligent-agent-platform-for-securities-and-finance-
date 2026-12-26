@@ -265,12 +265,13 @@ async function unadjusted(id) {
 function relay(id) {
   const origin=window.location.hostname==='chnoorlee.github.io'
     ? 'https://finagent-desk.vercel.app' : window.location.origin
-  return get(origin+'/api/bars?id='+id,{hosted:true,timeout:9000})
+  return get(origin+'/api/bars?id='+id,{hosted:true,timeout:14500})
 }
 
 async function fetchSeries(id, preferBackup, browser) {
   const feeds=preferBackup ? [eastmoney,tencent] : [tencent,eastmoney]
-  if(browser)feeds.push(relay)
+  // The hosted route avoids repeated cross-origin failures and shares its edge cache.
+  if(browser)feeds.unshift(relay)
   else if(canUseRaw(id))feeds.push(unadjusted)
   for(const feed of feeds) {
     try {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {chart, chartHistory, movingAverage, spark} from '../site/chart.js'
+import {chart, chartHistory, movingAverage, sessionAverages, spark} from '../site/chart.js'
 
 // Contract tests use a minimal SVG host. No browser, live quotes or storage required.
 function mount(options,width=264) {
@@ -95,4 +95,15 @@ test('one-year view checks earlier dates and suspensions against the benchmark',
   assert.match(host['aria-valuetext'],/MA5  50\.00$/)
   for(let i=0;i<15;i++)key('ArrowRight')
   assert.match(host['aria-valuetext'],/MA20  57\.50$/)
+})
+test('desk projects session averages back onto printed bars and handles a newer quote',()=>{
+  const stock={dates:[1,2,3,5,6,7,8,9,10],close:[1,2,3,5,6,7,8,9,10],volume:Array(9).fill(1)}
+  const calendar=[1,2,3,4,5,6,7,8,9]
+  const [five,twenty]=sessionAverages(stock,calendar)
+  assert.deepEqual(five.points,[null,null,null,null,null,null,null,7,null])
+  calendar.push(10)
+  assert.equal(sessionAverages(stock,calendar)[0].points.at(-1),8)
+  assert.ok(twenty.points.every(v=>v===null))
+  stock.volume[7]=0
+  assert.equal(sessionAverages(stock,calendar)[0].points.at(-1),null)
 })

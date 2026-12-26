@@ -62,6 +62,10 @@ export function quoteBoard(pack) {
 export function comparePacks(a,b) {
   if(!b)return 1
   if(a.date!==b.date)return a.date>b.date?1:-1
+  // A single lagging batch must never turn a verified close back into a partial session.
+  const closed=p=>p.rows.every(r=>r.length!==12||r[3]>='15:00:00')
+  const priority=Number(closed(a))-Number(closed(b))
+  if(priority)return priority
   // Use the median per-stock time, so a single late tick cannot mask a partial refresh.
   const median=p=>{
     const times=p.rows.filter(r=>r.length===12).map(r=>r[3]).sort()

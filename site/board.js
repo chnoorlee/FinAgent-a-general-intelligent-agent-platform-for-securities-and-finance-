@@ -106,10 +106,9 @@ export function boardTable(rows,f,fav,stars) {
       <td>${s.time||'—'}<small>${s.source||''}</small></td></tr>`).join('')}</tbody></table></div>`+pager
 }
 
-export function detail(book,s,fav,scored) {
+export function detail(book,s,fav) {
   return `<div class="price">${star(s,fav)}<b>${s.price?fmt(s.price):boardName(s)}</b>
       <span class="${tone(s.change)}">${changeText(s)}</span><span class="hint">${s.board}</span></div>
     <p class="hint">${s.time?`${s.source} · 快照 ${book.date} ${s.time}（北京时间）`:'本期无有效报价，可能尚未上市或数据缺失。'}</p>
-    ${s.price?`<div class="snapshot-fields">${[['今开',fmt(s.open)],['最高',fmt(s.high)],['最低',fmt(s.low)],['昨收',fmt(s.previous)],['成交额',amountLabel(s.amount)],['成交量',fmt(s.lots,Number.isInteger(s.lots)?0:2)+' 手']].map(([label,v])=>`<div>${label}<b>${v}</b></div>`).join('')}</div>`:''}
-    ${scored?`<button class="link" data-stock="${s.symbol}">查看深度研究 ${icon('arrow',15)}</button>`:''}`
+    ${s.price?`<div class="snapshot-fields">${[['今开',fmt(s.open)],['最高',fmt(s.high)],['最低',fmt(s.low)],['昨收',fmt(s.previous)],['成交额',amountLabel(s.amount)],['成交量',fmt(s.lots,Number.isInteger(s.lots)?0:2)+' 手']].map(([label,v])=>`<div>${label}<b>${v}</b></div>`).join('')}</div>`:''}`
 }

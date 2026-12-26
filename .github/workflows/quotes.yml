@@ -2,6 +2,7 @@ name: FinAgent A-share close
 on:
   schedule:
     - cron: '23 8 * * 1-5' # 16:23 Beijing time
+    - cron: '7 9 * * 1-5' # 17:07 retry if the close is still missing
   workflow_dispatch:
 permissions: {}
 jobs:
@@ -22,20 +23,13 @@ jobs:
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Read the current publication as data only
+      - name: Read the latest verified close
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/contents/site/quotes.json?ref=finagent-market" > "$RUNNER_TEMP/state.json"
-          jq -er .content "$RUNNER_TEMP/state.json" | base64 --decode > "$RUNNER_TEMP/previous.json"
+        run: node scripts/rolling.mjs read quotes "$RUNNER_TEMP"
       - name: Collect and validate synchronous market coverage
-        run: node scripts/closing_quotes.mjs "$RUNNER_TEMP/previous.json" "$RUNNER_TEMP/new.json"
+        run: node scripts/closing_quotes.mjs "$RUNNER_TEMP/quotes.json" "$RUNNER_TEMP/new.json"
       - name: Publish only after a verified advance
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ -s "$RUNNER_TEMP/new.json" ]]; then
-            jq -n --rawfile data "$RUNNER_TEMP/new.json" --arg sha "$(jq -er .sha "$RUNNER_TEMP/state.json")" \
-              '{branch:"finagent-market",message:"Refresh verified A-share close",sha:$sha,content:($data|@base64)}' \
-              | gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/site/quotes.json" --input - --silent
-          fi
+        run: node scripts/rolling.mjs publish quotes "$RUNNER_TEMP"

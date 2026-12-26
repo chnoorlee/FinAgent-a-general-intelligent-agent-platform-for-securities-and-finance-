@@ -4,9 +4,9 @@ const {chromium}=require('playwright-core')
 const assert=require('node:assert/strict')
 const target=process.env.FINAGENT_TARGET||'vercel'
 assert.ok(['vercel','pages'].includes(target),'Unknown public site')
-const url=target==='vercel'
-  ? 'https://finagent-desk.vercel.app/'
-  : 'https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/'
+const home='https://finagent-desk.vercel.app/'
+const pages='https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/'
+const url=target==='vercel'?home:pages
 
 async function openSite(page) {
   const {validateBrief}=await import('../site/brief.js')
@@ -115,13 +115,184 @@ async function checkMap(page,brief) {
   await page.locator('dialog[open]').waitFor({state:'detached'})
 }
 
+const formatted=n=>n.toLocaleString('en-US')
+const displayNumber=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+const studyAPI=home+'api/study'
+const studyURLs=new Set([studyAPI,pages+'study.json'])
+
+async function checkCSV(page,count,label) {
+  const [download]=await Promise.all([
+    page.waitForEvent('download'),
+    page.locator('.tools [data-action="download"]').click()
+  ])
+  try {
+    assert.match(download.suggestedFilename(),/\.csv$/i)
+    const chunks=[]
+    for await(const chunk of await download.createReadStream())chunks.push(chunk)
+    const lines=Buffer.concat(chunks).toString('utf8').trim().split(/\r?\n/)
+    assert.ok(lines[0].includes(label),'Unexpected CSV column headings')
+    assert.equal(lines.length,count+1,'Export should include the complete selection')
+  } finally {await download.delete()}
+}
+
+async function checkScreen(page,responses) {
+  const {decodeStudy}=await import('../site/study.js')
+  const screen=page.locator('.lab-screen')
+  await screen.waitFor()
+  const date=await screen.locator('.panel-title .hint').innerText()
+  const response=responses.find(r=>r.ok()&&r.url()===studyAPI&&date.includes(r.headers()['x-finagent-date']))||
+    responses.find(r=>r.ok()&&r.url()!==studyAPI)
+  assert.ok(response,'No matching public study response')
+  assert.match(response.headers()['content-type'],/^application\/json\b/i)
+  const study=decodeStudy(await response.json())
+  assert.ok(date.includes(study.date),'Displayed scoring date differs from the public release')
+  if(response.url()===studyAPI)assert.match(response.headers()['x-finagent-source'],/^(published|cached)$/)
+  const {total,scores,missing,counts}=study
+  assert.equal(scores.length+missing.length,total)
+  for(const n of [scores.length,total])assert.ok((await screen.locator('.lab-coverage').innerText()).includes(formatted(n)))
+  const rows=page.locator('.lab-table tbody tr')
+  const count=async n=>assert.ok((await page.locator('[data-lab-count]').innerText()).includes('共 '+formatted(n)+' 只'))
+  await count(scores.length)
+  assert.equal(await rows.count(),50)
+  const first=()=>rows.first().locator('.name-cell').getAttribute('data-lookup')
+  assert.equal(await first(),scores[0].symbol)
+  await page.locator('[data-lab-page="2"]').click()
+  assert.equal(await first(),scores[50].symbol)
+  await page.locator('[data-lab-sort="score"]').click()
+  assert.equal(await rows.first().locator('.lab-score b').innerText(),displayNumber(scores.at(-1).score))
+  await page.locator('[data-lab-reset]').click()
+  const field=name=>page.locator(`[data-lab-input="${name}"]`)
+  for(const market of ['sh','sz','bj']){
+    await field('market').selectOption(market)
+    await count(counts[market])
+    assert.equal(await first(),scores.find(s=>s.id.startsWith(market)).symbol)
+  }
+  await checkCSV(page,counts.bj,'AI 评分')
+  const selected=await first()
+  await rows.first().locator('[data-star]').click()
+  await field('scope').selectOption('star')
+  await count(1)
+  assert.equal(await first(),selected)
+  await rows.first().locator('[data-star]').click()
+  await count(0)
+  await field('scope').selectOption('all')
+  await field('score').selectOption('80')
+  await count(scores.filter(s=>s.id.startsWith('bj')&&s.score>=80).length)
+  await page.locator('[data-lab-missing]').click()
+  await count(missing.length)
+  if(missing.length){
+    const {reason}=missing[0]
+    await field('reason').selectOption(reason)
+    await count(missing.filter(s=>s.reason===reason).length)
+    assert.equal(await rows.first().locator('.lab-reason').innerText(),reason)
+    assert.equal(await page.locator('.lab-score').count(),0)
+  }
+  await page.locator('[data-lab-reset]').click()
+  console.log('Verified public study:',study.date,response.headers()['x-finagent-source']||'static',
+    total,'listed,',scores.length,'scored,',missing.length,'excluded',counts)
+  return study
+}
+
+async function checkDesk(page,open,study) {
+  const {universe}=await import('../site/market.js')
+  // Use liquid symbols outside the old research list. Retry only unavailable price history.
+  const candidates=['601288','601939','601857'].map(code=>study.byCode.get(code))
+    .filter(s=>s?.score!=null&&!universe.some(x=>x.id===s.id))
+  assert.ok(candidates.length,'No eligible liquid symbol outside the archived research set')
+  const modal=page.locator('dialog[open]')
+  const panel=page.locator('main .assessment [data-score]')
+  const plot=page.locator('main .chart-panel .plot svg')
+  for(const [i,s] of candidates.entries()){
+    if(i)await open('screen')
+    await page.locator('[data-lab-input="query"]').fill(s.symbol)
+    const row=page.locator('.lab-table tbody tr')
+    assert.equal(await row.count(),1)
+    await row.locator(`.name-cell[data-lookup="${s.symbol}"]`).click()
+    const model=modal.locator('#lookup-model')
+    assert.equal(Number(await model.locator('[data-score]').getAttribute('data-score')),s.score)
+    const modalPlot=modal.locator('.plot svg')
+    const retry=modal.locator('#pending [data-lookup]')
+    await modalPlot.or(retry).first().waitFor()
+    if(await retry.isVisible()){
+      await retry.click()
+      await modalPlot.or(retry).first().waitFor()
+    }
+    const chartInModal=await modalPlot.isVisible()
+    await model.locator(`button[data-stock="${s.symbol}"]`).click()
+    await modal.waitFor({state:'detached'})
+    await page.waitForURL(url+'#desk/'+s.symbol)
+    assert.equal(Number(await panel.getAttribute('data-score')),s.score)
+    const retryDesk=page.locator('#desk-chart button[data-stock]')
+    await plot.or(retryDesk).first().waitFor()
+    if(await retryDesk.isVisible()){
+      await retryDesk.click()
+      await plot.or(retryDesk).first().waitFor()
+    }
+    if(!await plot.isVisible()){
+      console.log('Daily chart unavailable for',s.symbol)
+      continue
+    }
+    assert.ok((await page.locator('main .chart-panel .code').innerText()).includes(s.symbol))
+    await page.locator('.assessment .soft[data-action="evidence"]').click()
+    await modal.locator('.evidence').waitFor()
+    assert.equal(await modal.locator('.evidence dd').count(),study.model.features.length)
+    assert.ok((await modal.locator('.evidence').innerText()).includes(study.model.trainedThrough))
+    assert.doesNotMatch(await modal.innerText(),/NaN|Infinity|undefined/)
+    await page.keyboard.press('Escape')
+    await modal.waitFor({state:'detached'})
+    await checkChart(page)
+    await page.setViewportSize({width:375,height:812})
+    await checkChart(page)
+    await checkWidth(page)
+    await page.setViewportSize({width:1440,height:900})
+    console.log('Verified AI detail and daily chart:',s.symbol,'modal chart loaded:',chartInModal)
+    return
+  }
+  throw Error('No usable daily chart for a scored non-archive stock')
+}
+
+async function checkBacktest(page,study) {
+  const b=study.backtest
+  const chart=page.locator('.backtest .plot')
+  await chart.locator('svg').waitFor()
+  const stats=page.locator('[data-lab-stats]')
+  for(const key of ['full','oos']){
+    await page.locator(`[data-lab-period="${key}"]`).click()
+    const period=key==='oos'?b.out_of_sample:b.full
+    const start=b.dates.length-period.days-1
+    assert.equal(Number(await chart.getAttribute('aria-valuemax')),period.days)
+    const text=await stats.innerText()
+    assert.ok(text.includes(b.dates[start])&&text.includes(b.dates.at(-1)))
+    assert.ok(text.includes(displayNumber(100*period.total_return)+'%'))
+    const benchmark=(b.benchmark.at(-1)/b.benchmark[start]-1)*100
+    assert.ok(text.includes(displayNumber(benchmark)+'%'))
+  }
+  await checkCSV(page,b.out_of_sample.days+1,'策略净值')
+  const verdict=page.locator('main .gates').locator('..').locator('.badge')
+  assert.equal(await verdict.innerText(),b.oos_passes_gate?'通过':'未通过')
+  const code=b.symbols.find(v=>v.startsWith('920'))
+  assert.ok(code,'No Beijing-listed symbol in historical decisions')
+  await page.locator('[data-lab-audit]').fill(code)
+  const match=page.locator(`[data-lab-audit-result] [data-lookup="${code}"]`)
+  assert.match(await match.innerText(),/曾入池/)
+  assert.equal(await page.locator('.lab-audit details [data-lookup]').count(),b.holdings.length)
+  console.log('Verified weekly strategy:',b.universe,'eligible,',b.rebalances,'decisions,',b.out_of_sample.days,'out-of-sample returns')
+}
+
+async function checkWidth(page) {
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375,'Mobile horizontal overflow')
+}
+
 async function check(page) {
-  const errors=[]
+  const errors=[],responses=[]
   const network=new Map()
   const count=key=>network.set(key,(network.get(key)||0)+1)
   page.on('pageerror',e=>errors.push(e.name))
   page.on('requestfailed',r=>count(new URL(r.url()).hostname+' request failed'))
-  page.on('response',r=>count(new URL(r.url()).hostname+' '+r.status()))
+  page.on('response',r=>{
+    count(new URL(r.url()).hostname+' '+r.status())
+    if(studyURLs.has(r.url()))responses.push(r)
+  })
   page.setDefaultTimeout(50000)
   const open=async hash=>{
     if(await page.locator('.mobile').isVisible())await page.locator('.mobile').click()
@@ -130,64 +301,47 @@ async function check(page) {
   }
   const {brief,market}=await openSite(page)
   await checkMarket(page,market,open)
-  await open('desk')
-  await page.locator('.chart-panel .plot svg,main [role="alert"]').first().waitFor()
-  console.log('Browser network results',Object.fromEntries(network))
-  if(await page.locator('main [role="alert"]').count()){
-    const n=await page.locator('.archive-table tbody tr').count()
-    console.log('Quote coverage unavailable. Archived observations:',n)
-    assert.ok(n>=24,'Missing closing archive during quote outage')
-    throw Error('Public browser could not retrieve a complete live research pool')
-  }
-  const indices=await page.locator('.quote').count()
-  const home='https://finagent-desk.vercel.app/'
   assert.equal(await page.locator('footer a').first().getAttribute('href'),home)
   assert.equal(await page.locator('header .main-link').isVisible(),target==='pages')
-  const date=await page.locator('time').innerText()
-  assert.match(date,/^20\d\d-\d\d-\d\d$/)
-  assert.ok(indices>=1 && indices<=4)
+  for(const [id,label] of [['desk','AI 深度评分'],['screen','智能选股'],['map','精选解读']]){
+    assert.equal(await page.locator(`nav a[href="#${id}"]`).getAttribute('aria-label'),label)
+  }
+  await open('screen')
+  const study=await checkScreen(page,responses)
+  await checkDesk(page,open,study)
   if(target==='pages'){
-    // The app normalizes unknown tickers with replaceState, without a hashchange event.
     await page.evaluate(()=>{location.hash='desk/000000'})
     await page.waitForURL(url+'#desk')
     assert.equal(await page.locator('header .main-link').getAttribute('href'),home+'#desk')
   }
-  await checkChart(page)
   await open('map')
   if(target==='pages')assert.equal(await page.locator('header .main-link').getAttribute('href'),home+'#map')
   await checkMap(page,brief)
-  await open('screen')
-  const stocks=await page.locator('#rows tbody tr').count()
-  assert.ok(stocks>=24 && stocks<=30)
-  console.log('Verified public session:',date,stocks,'stocks,',indices,'indices')
   await open('risk')
   await page.locator('.limit progress').first().waitFor()
+  const holdings=page.locator('.lab-table tbody .name-cell')
+  assert.deepEqual(await holdings.evaluateAll(els=>els.map(el=>el.dataset.lookup)),
+    study.scores.slice(0,study.backtest.top_n).map(s=>s.symbol))
   await open('test')
-  const backtest=await page.locator('.backtest').count()
-  if(backtest) await page.locator('[data-period="oos"]').click()
+  await checkBacktest(page,study)
   await open('report')
-  const text=await page.locator('main .report').innerText()
-  assert.match(text,/DeepSeek 解读/)
-  assert.doesNotMatch(text,/NaN|Infinity|undefined/)
-  const matched=Number(text.match(/个股解读 · (\d+) 只/)?.[1]||0)
-  console.log('Backtest available:',Boolean(backtest),'Matched model observations:',matched)
-  if(!matched){
-    await page.locator('main [data-action="archive"]').click()
-    await checkMap(page,brief)
-  }
-  await open('desk')
+  const report=await page.locator('main .study-report').innerText()
+  assert.doesNotMatch(report,/NaN|Infinity|undefined/)
+  assert.ok(report.includes(study.date),'Unexpected research report date')
+  assert.ok(report.includes('已评分 '+study.scores.length+' 只'))
+  assert.match(report,/DeepSeek 精选解读/)
   await page.setViewportSize({width:375,height:812})
-  await checkChart(page)
+  await checkWidth(page)
+  for(const [route,selector] of [['screen','.lab-table'],['risk','.limit progress'],['test','.backtest .plot svg'],['market','.board-table']]){
+    await open(route)
+    await page.locator(selector).first().waitFor()
+    await checkWidth(page)
+  }
   await open('map')
   await checkMap(page,brief)
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375)
-  await open('report')
-  await page.locator('main .report').waitFor()
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375)
-  await open('market')
-  await page.locator('.board-table').waitFor()
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375)
+  await checkWidth(page)
   assert.deepEqual(errors,[])
+  console.log('Browser network results',Object.fromEntries(network))
 }
 ;(async()=>{
   const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true})

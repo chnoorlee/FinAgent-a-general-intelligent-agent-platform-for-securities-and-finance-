@@ -2,6 +2,7 @@
 import {execFileSync} from 'node:child_process'
 import {readFileSync,writeFileSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
+import {rotation} from './publications.mjs'
 import {decodeStudy} from '../site/study.js'
 import {validSnapshot,comparePacks} from '../site/quotes.js'
 
@@ -33,16 +34,15 @@ for(const slot of ['a','b']){
   }
 }
 if(rejected && !candidates.length)throw Error('No verified slot available')
-const compare=type==='study'?(a,b)=>a.date.localeCompare(b.date):comparePacks
-candidates.sort((a,b)=>compare(b.data,a.data))
-const last=candidates[0]
+const {last,next}=rotation(type,candidates)
 if(command==='read'){
-  if(last)writeFileSync(join(dir,type+'.json'),JSON.stringify(last.data)+'\n')
-  else if(type==='quotes'){
-    const data=JSON.parse(readFileSync('site/quotes.json','utf8'))
-    validate(data)
-    writeFileSync(join(dir,'quotes.json'),JSON.stringify(data)+'\n')
+  let chosen=last?.data
+  if(type==='quotes'){
+    const bundled=JSON.parse(readFileSync('site/quotes.json','utf8'))
+    validate(bundled)
+    if(comparePacks(bundled,chosen)>0)chosen=bundled
   }
+  if(chosen)writeFileSync(join(dir,type+'.json'),JSON.stringify(chosen)+'\n')
   if(type==='study')writeFileSync(join(dir,'through'),last?.data.date||'')
 }else if(command==='publish'){
   const file=join(dir,'new.json')
@@ -51,8 +51,12 @@ if(command==='read'){
   if(Buffer.byteLength(raw)>2500000)throw Error('Oversized publication')
   const data=JSON.parse(raw)
   validate(data)
-  if(last&&compare(data,last.data)<=0)throw Error('Not a newer publication')
-  const name=type+(last?.name===type+'-a.json'?'-b.json':'-a.json')
+  if(last&&data.date===last.data.date){
+    console.log('Already published',type,data.date)
+    process.exit(0)
+  }
+  if(last&&data.date<last.data.date)throw Error('Not a newer publication')
+  const name=next
   const path=join(dir,name)
   writeFileSync(path,raw,{flag:'wx'})
   gh('release','upload',release,path,'--clobber')

@@ -307,10 +307,11 @@ test('a relay request cannot recurse or cache oversized and invalid responses',a
   const response=await requestBars('?id=sz000001')
   assert.equal(response.statusCode,503)
   assert.equal(response.headers['cache-control'],'no-store')
-  assert.equal(fetch.mock.callCount(),2)
+  // Two upstream feeds and the two validated closing slots. No relay recursion.
+  assert.equal(fetch.mock.callCount(),4)
 })
 
-test('Pages uses the hosted fallback and rechecks the ID, close, range and partial flag',async t=>{
+test('Pages prefers the hosted chart and rechecks the ID, close, range and partial flag',async t=>{
   useBrowser(t,'chnoorlee.github.io')
   const browser=await import('../site/market.js?pages')
   const query='?id=sz000001'
@@ -325,7 +326,7 @@ test('Pages uses the hosted fallback and rechecks the ID, close, range and parti
   const value=await browser.loadBars('sz000001')
   assert.equal(value.source,'腾讯财经')
   assert.equal(value.asOf,good.stamp)
-  assert.equal(fetch.mock.callCount(),4)
+  assert.equal(fetch.mock.callCount(),2)
   const rows=series()
   rows[1][3]='1'
   for(reply of [{...good,id:'sh000001'},{...good,price:2},{...good,rows},{...good,partial:true}]) {
@@ -335,7 +336,7 @@ test('Pages uses the hosted fallback and rechecks the ID, close, range and parti
   assert.equal(fetch.mock.callCount(),10)
 })
 
-test('same-origin backup restores the pool after a bounded number of direct failures',async t=>{
+test('healthy same-origin cache needs no cross-origin requests',async t=>{
   useBrowser(t,'finagent-desk.vercel.app')
   const browser=await import('../site/market.js?origin')
   let retries=0
@@ -351,7 +352,7 @@ test('same-origin backup restores the pool after a bounded number of direct fail
   assert.deepEqual(market.failed,[])
   assert.equal(market.stocks.length,universe.length)
   assert.equal(market.indices.length,benchmarks.length)
-  assert.ok(retries<=10)
+  assert.equal(retries,0)
   assert.equal(fetch.mock.callCount(),34+retries)
 })
 

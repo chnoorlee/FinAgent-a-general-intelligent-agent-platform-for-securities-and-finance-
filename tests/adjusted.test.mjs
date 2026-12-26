@@ -47,3 +47,27 @@ test('the model can verify the CSI 300 calendar via named quotes when primary fe
   qt[2]='000001'
   await assert.rejects(benchmarkBars(date))
 })
+test('chart endpoint verifies the adjusted fallback against the last published close',async t=>{
+  const {default:handler}=await import('../api/bars.mjs')
+  const {default:pack}=await import('../site/quotes.json',{with:{type:'json'}})
+  t.mock.method(Date,'now',()=>Date.parse(pack.date+'T14:00Z'))
+  const [symbol,,,,,close,previous,open,high,low,lots]=pack.rows.find(r=>r[0]==='920002')
+  const id='bj'+symbol
+  const daily=[{day:'2026-12-24',open:String(previous),close:String(previous),high:String(previous),low:String(previous),volume:'6000'},
+    {day:pack.date,open:String(open),close:String(close),high:String(high),low:String(low),volume:String(lots*100)}]
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.endsWith('quotes-a.json'))return Response.json(pack)
+    if(url.includes('quotes.sina.cn'))return Response.json(daily)
+    if(url.endsWith('qfq.js'))return new Response('var '+id+'qfq={"total":1,"data":[{"d":"1900-01-01","f":"1"}]}')
+    return new Response(null,{status:503})
+  })
+  const res={setHeader(){},end(body){this.body=JSON.parse(body)}}
+  const req={url:'/api/bars?id='+id,method:'GET'}
+  await handler(req,res)
+  assert.equal(res.statusCode,200)
+  assert.equal(res.body.source,'新浪财经（复权因子）')
+  assert.equal(Number(res.body.rows.at(-1)[2]),close)
+  daily[1].volume='1'
+  await handler(req,res)
+  assert.equal(res.statusCode,503)
+})

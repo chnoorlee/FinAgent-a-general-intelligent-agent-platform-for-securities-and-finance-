@@ -2,23 +2,7 @@ import bundled from '../site/quotes.json' with {type:'json'}
 import {validSnapshot,comparePacks} from '../site/quotes.js'
 import {collect} from '../scripts/quote_feed.mjs'
 
-const archive='https://raw.githubusercontent.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/finagent-market/site/quotes.json'
-
-async function closingPack() {
-  const response=await fetch(archive,{signal:AbortSignal.timeout(3800),redirect:'error',credentials:'omit'})
-  if(!response.ok) {
-    await response.body?.cancel()
-    return null
-  }
-  const chunks=[]
-  let size=0
-  for await(const chunk of response.body) {
-    size+=chunk.byteLength
-    if(size>1500000)return null
-    chunks.push(chunk)
-  }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
-}
+import {latestRelease} from '../scripts/publications.mjs'
 
 // This decides whether to poll. The trading session always comes from quotes.
 export function shouldPoll(pack,now=Date.now()) {
@@ -41,9 +25,9 @@ let latest,inFlight
 async function refresh() {
   let pack=latest || (validSnapshot(bundled)?bundled:null)
   let source=latest?'cached':'bundled'
-  const saved=await closingPack().catch(()=>null)
+  const saved=await latestRelease('quotes')
   if(validSnapshot(saved) && comparePacks(saved,pack)>=0) {
-    pack=saved
+    if(comparePacks(saved,pack)>0)pack=saved
     source='published'
   }
   if(shouldPoll(pack)) {

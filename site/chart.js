@@ -28,6 +28,18 @@ export function movingAverage(history,period) {
   })
 }
 
+export function sessionAverages(stock,calendar){
+  const last=stock.dates.at(-1)
+  // A stock alone cannot prove that intervening sessions were traded.
+  const sessions=calendar.filter(d=>d<=last)
+  const history=chartHistory(stock,sessions,sessions.length)
+  const dates=new Map(sessions.map((d,i)=>[d,i]))
+  return [5,20].map(period=>{
+    const values=movingAverage(history,period)
+    return {period,points:stock.dates.map(d=>values[dates.get(d)]??null)}
+  })
+}
+
 function averages(history,values) {
   if(!Array.isArray(history) || history.length<values.length)return []
   const start=history.length-values.length
@@ -98,7 +110,9 @@ export function chart(host,options) {
   const end=values.length-1
   if(!width || !height || end<1)return
   const candles=[opens,highs,lows].every(a=>Array.isArray(a) && a.length===values.length)
-  const overlays=averages(options.history,values)
+  const overlays=options.sessionMA?
+    options.sessionMA.map(({period,points})=>({period,points:points.slice(-values.length)})).filter(s=>s.points.some(Number.isFinite)):
+    averages(options.history,values)
   const extra=overlays.flatMap(s=>s.points.filter(Number.isFinite))
   const max=Math.max(...(candles?highs:values),...(compare||[]),...extra)
   const min=Math.min(...(candles?lows:values),...(compare||[]),...extra)

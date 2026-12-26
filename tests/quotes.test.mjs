@@ -115,3 +115,11 @@ test('public API rejects parameters and writes and serves the verified bundle th
   assert.equal(res.headers['X-FinAgent-Date'],pack.date)
   assert.ok(validSnapshot(JSON.parse(res.body)))
 })
+test('an intraday laggard cannot replace a completed close with the same median',()=>{
+  const partial=structuredClone(pack)
+  partial.rows.find(r=>r.length===12)[3]='14:59:59'
+  assert.ok(validSnapshot(partial))
+  assert.ok(comparePacks(partial,pack)<0)
+  assert.ok(comparePacks(pack,partial)>0)
+  assert.equal(comparePacks(pack,structuredClone(pack)),0)
+})
