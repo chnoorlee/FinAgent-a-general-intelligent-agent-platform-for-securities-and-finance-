@@ -31,12 +31,20 @@ async function checkChart(page) {
   const plot=page.locator('main .chart-panel .plot')
   await page.locator('main [data-chart="candle"]').click()
   assert.match(await plot.getAttribute('aria-valuetext'),/开盘.*最高.*最低.*成交量/)
+  const toggle=page.locator('main [data-action="averages"]')
+  assert.equal(await plot.locator('[data-ma]').count(),2)
+  assert.match(await plot.getAttribute('aria-valuetext'),/MA5.*MA20/)
+  await toggle.click()
+  assert.equal(await plot.locator('[data-ma]').count(),0)
+  assert.doesNotMatch(await plot.getAttribute('aria-valuetext'),/MA5/)
+  await toggle.click()
   await plot.press('End')
   const last=Number(await plot.getAttribute('aria-valuenow'))
   await plot.press('ArrowLeft')
   assert.equal(Number(await plot.getAttribute('aria-valuenow')),last-1)
   await page.locator('main [data-chart="line"]').click()
   assert.doesNotMatch(await plot.getAttribute('aria-valuetext'),/开盘/)
+  assert.equal(await plot.locator('[data-ma]').count(),2)
 }
 
 async function checkMap(page,brief) {
@@ -74,6 +82,9 @@ async function check(page) {
     throw Error('Public browser could not retrieve a complete live research pool')
   }
   const indices=await page.locator('.quote').count()
+  const home='https://finagent-desk.vercel.app/'
+  assert.equal(await page.locator('footer a').first().getAttribute('href'),home)
+  assert.equal(await page.locator('header .main-link').isVisible(),target==='pages')
   const date=await page.locator('time').innerText()
   assert.match(date,/^20\d\d-\d\d-\d\d$/)
   assert.ok(indices>=1 && indices<=4)
@@ -82,8 +93,15 @@ async function check(page) {
     await page.locator(`nav a[href="#${hash}"]`).click()
     await page.locator(`nav a[aria-current][href="#${hash}"]`).waitFor({state:'attached'})
   }
+  if(target==='pages'){
+    // The app normalizes unknown tickers with replaceState, without a hashchange event.
+    await page.evaluate(()=>{location.hash='desk/000000'})
+    await page.waitForURL(url+'#desk')
+    assert.equal(await page.locator('header .main-link').getAttribute('href'),home+'#desk')
+  }
   await checkChart(page)
   await open('map')
+  if(target==='pages')assert.equal(await page.locator('header .main-link').getAttribute('href'),home+'#map')
   await checkMap(page,brief)
   await open('screen')
   const stocks=await page.locator('#rows tbody tr').count()

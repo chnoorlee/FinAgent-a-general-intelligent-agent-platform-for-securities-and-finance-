@@ -1,6 +1,5 @@
 // Line icons share a 24-unit grid.
 const paths = {
-  panel:'M3 4h18v16H3zM9 4v16m7-11-3 3 3 3',
   map:'M3 3h8v10H3zM3 17h8v4H3zM15 3h6v5h-6zM15 12h6v9h-6z',
   wave:'M2 13h4l3-9 5 16 3-10 2 3h3',
   closeup:'M3 17l6-6 4 4 8-9M15 6h6v6',
@@ -49,4 +48,84 @@ export function ribbon() {
     return `<path d="M-10 ${102-f*51} C85 ${132-f*131} 120 ${-36+f*236} 246 ${54-f*43}"/>`
   })
   return `<svg viewBox="0 0 232 148" fill="none" stroke="currentColor" stroke-width=".75" aria-hidden="true">${lines.join('')}</svg>`
+}
+
+// Decorative riverfront. Geometry is fixed and separate from market data.
+export function skyline() {
+  const series=(length,draw)=>Array.from({length},(_,i)=>draw(i)).join('')
+  const towers=(widths,heights,offset,level,style)=>series(heights.length,i=>{
+    const w=widths[i%widths.length], h=heights[i]
+    const x=offset+i*level
+    return `<g transform="translate(${x} ${128-h})">
+      <path fill="url(#fa-wall)" d="M0 ${h}V3L${w*.68} 0L${w} 3V${h}"/>
+      <rect y="4" width="${w*.68}" height="${h-4}" fill="url(#fa-${style})"/>
+      <path fill="none" stroke="currentColor" stroke-width=".7" d="M0 ${h}V3L${w*.68} 0V${h}M${w*.68} 0l${w*.32} 3"/>
+      ${i%4===1?`<path stroke="currentColor" stroke-width=".7" d="M3 2v-6M6 1v-3"/>`:''}
+    </g>`
+  })
+  const pearl=r=>`<circle r="${r}" fill="url(#fa-globe)"/><ellipse rx="${r}" ry="${r*.24}"/><ellipse rx="${r*.6}" ry="${r}"/>`
+  return `<svg viewBox="0 0 960 164" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="fa-wall" x2="1" y2=".35">
+        <stop stop-color="var(--shore)"/><stop offset="1" stop-color="var(--tower)"/>
+      </linearGradient>
+      <radialGradient id="fa-globe" cx=".3" cy=".3" r=".74">
+        <stop stop-color="currentColor"/><stop offset="1" stop-color="var(--tower)"/>
+      </radialGradient>
+      <pattern id="fa-lit" width="12" height="9" patternUnits="userSpaceOnUse">
+        <path stroke="currentColor" stroke-width="1" d="M0 1h2m2 0h1m4 0h2M3 4h4M0 7h4m2 0h1m1 0h3" opacity=".65"/>
+      </pattern>
+      <pattern id="fa-stripes" width="5" height="3" patternUnits="userSpaceOnUse">
+        <path d="M0 1h4" stroke="currentColor" opacity=".56"/>
+      </pattern>
+      <pattern id="fa-grid" width="46" height="32" patternUnits="userSpaceOnUse">
+        <path d="M46 0H0V32" stroke="currentColor" opacity=".16" stroke-width=".8"/>
+        <path d="M0 1h2" stroke="currentColor" opacity=".55"/>
+      </pattern>
+      <path id="fa-star" d="M-5 0l4-1 1-5 1 5 5 1-5 1-1 5-1-5Z" fill="currentColor"/>
+      <g id="fa-bank">
+        <g opacity=".35">${towers([15,27,12,18,21],[16,32,24,17,39,33,18,27,43,38,21,48,52,37,60,46,31,42,54,63,52,75,35,40,27,53,42,64,31,35,58,42,34,46,22,31,51,34,18,17,35,28,22,18,10],76,18,'lit')}</g>
+        <g opacity=".8">${towers([22,16,26,17],[33,29,36,23,58,65,38,34,45,29,35,49,62,70,42,41,57,34,26,36,54,44,43,35,48,71,42,23,33,45,27,36],185,19,'stripes')}</g>
+        <g stroke="currentColor" stroke-width=".95">
+          <g transform="translate(386)">
+            <path d="M-20 127-4 95V52H4V95L20 127M-12 127 0 97 12 127M0 126V17M-1.5 52V35h3V52M-6 75H6M-6 78H6M-6 81H6"/>
+            <g transform="translate(0 95)">${pearl(13)}</g>
+            <g transform="translate(0 54)">${pearl(8.5)}</g>
+            <circle cy="35" r="2.7" fill="currentColor"/><use href="#fa-star" y="17"/>
+          </g>
+          <g transform="translate(488)">
+            <path fill="url(#fa-wall)" fill-rule="evenodd" d="M-14 127-8 35 10 39 16 127ZM-5 41H7L5 51H-3Z"/>
+            <path d="M-13 126-6 52H8L9 126" fill="url(#fa-stripes)"/>
+            <path d="M-8 35 11 126M9 39-14 126" opacity=".68"/>
+          </g>
+          <g transform="translate(527)">
+            <path d="M0 126V44M-1 60V51H1V60"/>
+            ${series(11,i=>{
+              const w=3+i*1.09
+              return `<path transform="translate(0 ${57+i*6})" d="M-${w} 7V3L0 0L${w} 3V7Z" fill="url(#fa-wall)"/>`
+            })}
+          </g>
+          <g transform="translate(565)">
+            <path d="M-17 127Q-3 63-7 12Q5 7 12 13Q8 43 19 127" fill="url(#fa-wall)"/>
+            <path d="M-16 127Q-5 65-6 17L11 14Q5 74-16 127" fill="url(#fa-stripes)"/>
+            <path d="M-7 12Q6 48 13 126M-6 17L12 13M-1 127Q16 80 11 38" opacity=".64"/>
+          </g>
+          <path d="M620 128V68l18-13v73M630 128V65L638 55M273 128V78H298V128M279 78v-8h13v8" fill="url(#fa-lit)"/>
+        </g>
+        ${towers([24,17,29,21,14],[12,22,14,22,9,18,14,25,24,16,35,26,17,26,15,11,15,10,17,29,23,16,26,18,10,15,21,25,31,29,21,14,19,24,17,28,14,19],81,21,'lit')}
+        <path d="M0 128H960M100 126h760" stroke="currentColor" opacity=".8"/>
+      </g>
+    </defs>
+    <rect width="960" height="128" fill="url(#fa-grid)"/>
+    <g stroke="currentColor" stroke-width=".7" opacity=".38">
+      <path d="M10 128Q302 -26 607 103M289 122Q541 -35 819 111M71 56Q450 187 859 25" stroke-dasharray="3 4"/>
+      <path d="M0 60Q207 171 444 75T950 72M218 114Q430 -11 690 83" opacity=".63"/>
+    </g>
+    <use href="#fa-star" x="289" y="62"/><use href="#fa-star" x="702" y="57"/>
+    <use href="#fa-bank"/>
+    <use href="#fa-bank" transform="translate(0 164) scale(1 -.28)" opacity=".32"/>
+    <g stroke="currentColor">
+      ${series(62,i=>`<path opacity="${(i%5+1)/10}" d="M${(i*113)%879} ${131+(i*13)%30}h${10+(i*31)%80}"/>`)}
+    </g>
+  </svg>`
 }

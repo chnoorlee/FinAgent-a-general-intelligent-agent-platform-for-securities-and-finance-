@@ -1,6 +1,42 @@
 import { fmt, change, tone, esc } from './ui.js'
 
-const path = (values,x,y) => values.map((v,i)=>(i?'L':'M')+x(i).toFixed(2)+' '+y(v).toFixed(2)).join('')
+// Discontinuous series start a fresh subpath after every unavailable point.
+const path = (values,x,y) => values.map((v,i)=>{
+  if(!Number.isFinite(v))return ''
+  return (Number.isFinite(values[i-1])?'L':'M')+x(i).toFixed(2)+' '+y(v).toFixed(2)
+}).join('')
+
+// Include the warm-up before the visible range, using the benchmark calendar.
+// Missing sessions and suspensions cannot contribute to a trailing average.
+export function chartHistory(stock,calendar,range) {
+  const prices=new Map(stock.dates.map((date,i)=>[date,stock.volume[i]>0?stock.close[i]:null]))
+  return calendar.slice(-range-20).map(date=>prices.get(date)??null)
+}
+
+// Trailing daily closes only. A gap invalidates its entire window.
+export function movingAverage(history,period) {
+  if(!Number.isSafeInteger(period) || period<1)throw new RangeError('Invalid moving average period')
+  return Array.from(history,(_,i)=>{
+    const start=i-period+1
+    if(start<0)return null
+    let sum=0
+    for(let j=start;j<=i;j++) {
+      if(!Number.isFinite(history[j]) || history[j]<=0)return null
+      sum+=history[j]
+    }
+    return Number.isFinite(sum) ? sum/period : null
+  })
+}
+
+function averages(history,values) {
+  if(!Array.isArray(history) || history.length<values.length)return []
+  const start=history.length-values.length
+  if(!values.every((v,i)=>v===history[start+i]))return []
+  return [5,20].map(period=>({
+    period, points:movingAverage(history,period).slice(start)
+  })).filter(s=>s.points.some(Number.isFinite))
+}
+
 let counter=0
 function gradient(color) {
   const id='fill'+(++counter)
@@ -16,14 +52,14 @@ export function spark(values,count=32) {
   const points=values.slice(-count)
   if(points.length<2)return ''
   const min=Math.min(...points), spread=Math.max(...points)-min
-  const y=n=>spread ? 35-31*(n-min)/spread : 20
-  const line=path(points,i=>2+104*i/(points.length-1),y)
+  const y=n=>spread ? 35-30*(n-min)/spread : 20
+  const line=path(points,i=>2.5+102.5*i/(points.length-1),y)
   const {id,defs}=gradient('currentColor')
   return `<svg viewBox="0 0 110 42" aria-hidden="true" preserveAspectRatio="none" class="spark ${tone(change(values))}">
-    ${defs}<path d="${line}V42H2Z" fill="url(#${id})"/>
+    ${defs}<path d="${line}V42H2.5Z" fill="url(#${id})"/>
     <g fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round">
-      <path d="${line}" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
-      <path d="M106 ${y(points.at(-1))}h.01" stroke-width="4" vector-effect="non-scaling-stroke"/>
+      <path d="${line}" stroke-width="1.7" vector-effect="non-scaling-stroke"/>
+      <path d="M105 ${y(points.at(-1))}h.01" stroke-width="4.2" vector-effect="non-scaling-stroke"/>
     </g>
   </svg>`
 }
@@ -62,8 +98,10 @@ export function chart(host,options) {
   const end=values.length-1
   if(!width || !height || end<1)return
   const candles=[opens,highs,lows].every(a=>Array.isArray(a) && a.length===values.length)
-  const max=Math.max(...(candles?highs:values),...(compare||[]))
-  const min=Math.min(...(candles?lows:values),...(compare||[]))
+  const overlays=averages(options.history,values)
+  const extra=overlays.flatMap(s=>s.points.filter(Number.isFinite))
+  const max=Math.max(...(candles?highs:values),...(compare||[]),...extra)
+  const min=Math.min(...(candles?lows:values),...(compare||[]),...extra)
   const bottom=height-26
   const volumeHeight=volumes ? Math.max(36,Math.min(66,height*.19)) : 0
   const floor=volumes ? bottom-volumeHeight-10 : bottom
@@ -84,7 +122,7 @@ export function chart(host,options) {
     const text=Math.abs(h-lastY)>21 ? `<text x="${width-5}" y="${h+4}" text-anchor="end">${fmt(val,digits)}</text>` : ''
     return `<path d="M0 ${h}H${axis}" stroke="var(--line)" opacity=".72"/>${text}`
   }).join('')
-  const count=Math.min(8,end+1,Math.max(3,Math.floor((right-left)/78)+1))
+  const count=Math.min(8,end+1,Math.max(right-left<130?2:3,Math.floor((right-left)/78)+1))
   const dateAxis=Array.from({length:count},(_,i)=>{
     const ix=Math.round(i*end/(count-1)), edge=i===0 || i===count-1
     const vertical=edge?'':`<path d="M${x(ix)} 4V${bottom}" stroke="var(--line)" opacity=".44"/>`
@@ -95,16 +133,20 @@ export function chart(host,options) {
     const peak=Math.max(...volumes)||1
     bars=`<path d="M0 ${floor+2}H${axis}" stroke="var(--line)"/>
       <text x="${width-5}" y="${bottom-volumeHeight/2+3}" text-anchor="end">成交量</text>
-      <g opacity=".7">${volumes.map((v,i)=>{
+      <g opacity=".8">${volumes.map((v,i)=>{
         const h=v*volumeHeight/peak
         return `<rect x="${x(i)-bar/2}" y="${bottom-h}" width="${bar}" height="${h}" rx="${Math.min(bar/4,.9)}" fill="${color(i)}"/>`
       }).join('')}</g>`
   }
 
+  const movingLines=overlays.map(({period,points})=>
+    `<path data-ma="${period}" d="${path(points,x,y)}" fill="none" stroke="var(--ma${period})"
+       stroke-width="${width<400?1.3:1.6}" stroke-linecap="round" stroke-linejoin="round"/>`
+  ).join('')
   const line=path(values,x,y)
   const {id,defs}=gradient('var(--plot)')
-  const series=candles ? candleSeries(options,x,y,bar,color) : `
-    ${defs}<path d="${line}V${floor}H${left}Z" fill="url(#${id})"/>
+  const series=candles ? candleSeries(options,x,y,bar,color)+movingLines : `
+    ${defs}<path d="${line}V${floor}H${left}Z" fill="url(#${id})"/>${movingLines}
     <path d="${line}" fill="none" stroke="var(--plot)" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
     <circle cx="${right}" cy="${lastY}" r="8" fill="var(--plot)" opacity=".2"/>
     <circle cx="${right}" cy="${lastY}" r="4" fill="var(--plot)" stroke="var(--panel)" stroke-width="1.6"/>`
@@ -133,6 +175,9 @@ export function chart(host,options) {
     const rows=[dates[current]]
     if(candles)rows.push('开盘  '+fmt(opens[current]),'最高  '+fmt(highs[current]),'最低  '+fmt(lows[current]))
     rows.push(label+'  '+fmt(values[current],digits))
+    for(const {period,points} of overlays) {
+      if(Number.isFinite(points[current]))rows.push('MA'+period+'  '+fmt(points[current]))
+    }
     if(compare) rows.push(second+'  '+fmt(compare[current],digits))
     if(volumes) rows.push('成交量  '+fmt(volumes[current]/10000)+' 万股')
     host.setAttribute('aria-valuenow',String(current))

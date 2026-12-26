@@ -1,5 +1,5 @@
-import {icon, fmt, pct, esc, tone, ribbon} from './ui.js'
-import {chart} from './chart.js'
+import {icon, fmt, pct, esc, tone, skyline} from './ui.js'
+import {chart, chartHistory} from './chart.js'
 import {loadMarket, loadBars, universe} from './market.js'
 import {liveResearch} from './research.js'
 import {validateBrief} from './brief.js'
@@ -9,6 +9,7 @@ const $ = (selector,base=document)=>base.querySelector(selector)
 const main=$('main'), dialog=$('dialog'), nav=$('nav')
 const initialFilters=()=>({industry:'',rating:'',q:'',pool:'',key:'final_score',dir:-1})
 let data, stock, route, brief, latestReport, compactFilters=initialFilters(), filters=initialFilters()
+let averages=read('averages')!==false
 let candles=read('chart')==='candle', range=120, oos=false, messageTimer, fav=new Set()
 function toast(message) {
   $('#toast').textContent=message
@@ -45,7 +46,7 @@ function clearPlots(base) {
   }
 }
 function drawQuote(base) {
-  plot(base,{label:stock.partial?'日线价格':'收盘价',dates:stock.dates.slice(-range-1),values:stock.close.slice(-range-1),volumes:stock.volume.slice(-range-1),
+  plot(base,{history:averages?chartHistory(stock,data.dates,range):undefined,label:stock.partial?'日线价格':'收盘价',dates:stock.dates.slice(-range-1),values:stock.close.slice(-range-1),volumes:stock.volume.slice(-range-1),
     ...(candles?{opens:stock.opens.slice(-range-1),highs:stock.highs.slice(-range-1),lows:stock.lows.slice(-range-1)}:{})})
 }
 function drawTest() {
@@ -55,13 +56,6 @@ function drawTest() {
   plot(main,{dates:b.dates.slice(start),values:relative(b.strategy),compare:relative(b.benchmark),label:'策略净值',second:'等权基准',digits:3})
 }
 const availableStars=()=>data.stocks.filter(s=>fav.has(s.symbol)).length
-function collapse(compact) {
-  document.documentElement.classList.toggle('compact',compact)
-  const button=$('.collapse')
-  button.setAttribute('aria-expanded',String(!compact))
-  button.title=compact?'展开侧栏':'收起侧栏'
-  button.setAttribute('aria-label',button.title)
-}
 function setStatus() {
   document.title=view.routes[route]+' · FinAgent'
   $('#title').textContent=view.routes[route]
@@ -81,8 +75,8 @@ function drawNav() {
   nav.innerHTML=Object.entries(view.routes).map(([key,label])=>{
     const ready=key==='map'?brief:data
     const dest=ready?`href="#${key}"`:'aria-disabled="true"'
-    return (key==='desk'?'<p>研究空间</p>':key==='risk'?'<p>分析与报告</p>':'')+
-      `<a ${dest} title="${label}" aria-label="${label}" ${key===route?'aria-current="page"':''}>${icon(key,19)}<span>${label}</span>${key==='star'&&data?`<span id="fav-count">${availableStars()}</span>`:''}</a>`
+    const count=key==='star'&&data?`<span id="fav-count">${availableStars()||''}</span>`:''
+    return `<a ${dest} title="${label}" aria-label="${label}" ${key===route?'aria-current="page"':''}>${icon(key,18)}<span>${key==='desk'?'工作台':label}</span>${count}</a>`
   }).join('')
 }
 function updateRows() {
@@ -95,7 +89,7 @@ function render() {
   clearPlots(main)
   if(route==='desk') {
     const more=`<a class="link" href="#screen">查看全部 ${data.stocks.length} 只 ${icon('arrow',16)}</a>`
-    main.innerHTML=view.statusBar(data)+view.tape(data)+`<div class="split overview">${view.quotePanel(stock,fav,range,false,candles)}${view.assessment(stock,data)}</div>${view.modelPanel(data)}
+    main.innerHTML=view.statusBar(data)+view.tape(data)+`<div class="split overview">${view.quotePanel(stock,fav,range,false,candles,averages)}${view.assessment(stock,data)}</div>${view.modelPanel(data)}
       <section class="card listing">${view.sectionTitle(icon('layers',19)+'智能选股',more)}<div id="rows"></div></section>`
     drawQuote(main)
   } else if(route==='map') main.innerHTML=archiveBanner()+view.archive(brief)
@@ -116,6 +110,7 @@ function navigate(preserveDialog=false) {
   const requested=data.stocks.find(s=>s.symbol===id)
   if(route==='desk'&&id&&!requested) {
     history.replaceState(null,'','#desk')
+    updateLink()
     toast('该标的未纳入本次研究，可通过搜索单独查行情')
   }
   stock=requested||stock||data.stocks[0]
@@ -139,7 +134,7 @@ function menu(open) {
   $('#shade').hidden=!open
   $('#workspace').inert=open
   $('.mobile').setAttribute('aria-expanded',String(open))
-  if(open)($('#sidebar a[aria-current][href]')||$('.brand')).focus()
+  if(open)($('#sidebar a[aria-current][href]')||$('.mobile')).focus()
 }
 function modal(title,content,wide=false) {
   clearPlots(dialog)
@@ -199,7 +194,7 @@ function toggleStar(symbol) {
   else fav.add(symbol)
   toast(fav.has(symbol)?'已加入我的自选':'已移出自选')
   save('watch-A-v1',[...fav])
-  $('#fav-count').textContent=availableStars()
+  $('#fav-count').textContent=availableStars()||''
   const s=data.stocks.find(i=>i.symbol===symbol)
   if(route==='star'||filters.pool==='star') updateRows()
   document.querySelectorAll(`[data-star="${symbol}"]`).forEach(b=>{
@@ -224,7 +219,15 @@ function csv() {
 
 const actions={
   archive:()=>{location.hash='map'},
-  collapse:()=>{const compact=!document.documentElement.classList.contains('compact');collapse(compact);save('compact',compact)},
+  averages:()=>{
+    averages=!averages
+    save('averages',averages)
+    for(const panel of document.querySelectorAll('.chart-panel')){
+      $('[data-action="averages"]',panel).setAttribute('aria-pressed',String(averages))
+      $('.averages',panel).hidden=!averages
+      drawQuote(panel)
+    }
+  },
   search:showSearch,
   refresh:()=>location.reload(),
   menu:()=>menu($('#shade').hidden),
@@ -236,13 +239,13 @@ const actions={
   help:()=>{menu(false);modal('数据与方法',data?view.help(data):view.archiveHelp())},
   close:()=>dialog.close(),
   evidence:()=>modal('计算依据',view.evidence(stock,data)),
-  expand:()=>{modal('行情 · '+data.date,view.quotePanel(stock,fav,range,true,candles),true);drawQuote(dialog)}
+  expand:()=>{modal('行情 · '+data.date,view.quotePanel(stock,fav,range,true,candles,averages),true);drawQuote(dialog)}
 }
 function onClick(e) {
   const target=e.target.closest('button,a,[data-stock]')
   if(!target)return
   const d=target.dataset
-  if(target.matches('#sidebar a')) menu(false)
+  if(target.closest('header') && d.action!=='menu')menu(false)
   if(d.action)actions[d.action]()
   if(d.note)modal('个股收盘解读',view.stockNote(brief,d.note))
   if(d.heat){
@@ -312,8 +315,17 @@ function init() {
 
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon))
 theme(read('dark')!==false)
-collapse(read('compact')===true)
-$('.side-art').innerHTML=ribbon()
+$('.skyline').innerHTML=skyline()
+function updateLink(){
+  const link=$('.main-link')
+  const hash=location.hash.slice(1)
+  link.hash=Object.hasOwn(view.routes,hash)||/^desk\/\d{6}$/.test(hash)?hash:''
+}
+if(location.hostname==='chnoorlee.github.io'){
+  $('.main-link').hidden=false
+  updateLink()
+  window.addEventListener('hashchange',updateLink)
+}
 $('.skip').onclick=e=>{e.preventDefault();main.focus()}
 drawNav()
 bindWorkspace()
@@ -360,7 +372,9 @@ let readerActive=false
 function retainArchive(e){
   if(!data && e.target.closest('main .archive')){
     readerActive=true
+    if(location.hash==='#map')return
     history.replaceState(null,'','#map')
+    updateLink()
   }
 }
 document.addEventListener('focusin',retainArchive)

@@ -1,7 +1,7 @@
 import {universe} from './market.js'
 import {matchesBrief, matchesStock} from './brief.js'
 import {icon, fmt, signed, pct, esc, tone, ribbon} from './ui.js'
-import {spark} from './chart.js'
+import {spark, movingAverage} from './chart.js'
 
 export const routes = {
   desk:'投研工作台', map:'收盘全景', screen:'智能选股', star:'我的自选',
@@ -32,7 +32,7 @@ function coverageNote(data,count) {
   return count ? `研究池或指标有变化，暂不展示整体解读。本期日报收录了 ${count} 只指标一致的个股解读。` : unavailable(data)
 }
 export function tape(data) {
-  return `<section class="tape" aria-label="指数日线，红涨绿跌">
+  return `<section class="tape indices" aria-label="指数日线，红涨绿跌">
     ${data.indices.map(({name,values,change:delta},index)=>`<button class="card quote" data-index="${index}">
       <span class="q-title">${esc(name)}${icon('chevron',14)}</span>
       <b>${fmt(values.at(-1))}</b>
@@ -43,11 +43,19 @@ export function tape(data) {
 export function statusBar(data) {
   const gap=Math.floor((Date.now()-Date.parse(data.date+'T15:00:00+08:00'))/86400000)
   const note=gap>=3?'数据可能滞后 · ':data.partial?'盘中日线未收盘 · ':''
-  return `<div class="market-line"><div>
+  const total=data.stocks.length
+  const up=data.stocks.filter(s=>s.change>0).length
+  const down=data.stocks.filter(s=>s.change<0).length
+  return `<div class="market-line market-status"><div>
     <span class="source">${icon('wave',17)}${note}${[...new Set(data.stocks.map(s=>s.source))].map(esc).join(' / ')} · 前复权</span>
     <span>研究池 ${data.stocks.length} 只 · 评分截至 ${data.completed_date}</span>
     ${data.failed.length?`<button class="text-btn" data-action="help">未纳入 ${data.failed.length} 项</button>`:''}
-    </div><button class="link" data-action="refresh">刷新行情 ${icon('refresh',15)}</button></div>`
+    </div>
+    <div class="day-breadth" aria-label="研究池当日涨跌分布">
+      <span>研究池日涨跌</span><span class="rise">涨 ${up}</span>
+      <span class="distribution" aria-hidden="true"><i style="width:${100*up/total}%"></i><i style="width:${100*down/total}%"></i></span>
+      <span class="fall">跌 ${down}</span><span>平 ${total-up-down}</span>
+    </div></div>`
 }
 // Only use the numerical evidence sent to the model. No quote or score is reconstructed.
 export function archivedRows(b,q='',key='code') {
@@ -117,11 +125,16 @@ export function stockNote(b,id) {
 export function archive(b) {
   const rows=archivedRows(b)
   const count=(key,threshold)=>rows.filter(r=>r.facts[key]>threshold).length
-  const breadth=[['近 20 日上涨',count(0,0),'closeup'],['近 60 日上涨',count(1,0),'technical'],['成交高于均量',count(4,100),'fundamental'],['最大回撤超 20%',count(3,2000),'shield']]
+  const breadth=[['近 20 日上涨',count(0,0)],['近 60 日上涨',count(1,0)],['成交高于均量',count(4,100)],['最大回撤超 20%',count(3,2000)]]
   return `<article class="archive">
-    <div class="tape">${breadth.map(([label,n,symbol])=>`<div class="card kpi">
-      <div>${label}${icon(symbol,17)}</div><b>${n} <small>/ ${rows.length} 只</small></b>
-      <div class="ticks" aria-hidden="true">${rows.map((_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</div>
+    <div class="tape">${breadth.map(([label,n])=>`<div class="card kpi">
+      <div>${label}<b>${n} <small>/ ${rows.length} 只</small></b></div>
+      <div class="ring" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none" stroke-width="4.5">
+          <circle cx="32" cy="32" r="28" stroke="var(--track)"/>
+          <circle cx="32" cy="32" r="28" stroke="currentColor" transform="rotate(-90 32 32)" pathLength="100" stroke-dasharray="${100*n/rows.length} 100"/>
+        </svg>${Math.round(n*100/rows.length)}%
+      </div>
     </div>`).join('')}</div>
     <div class="split closing">
       <section class="card padded heatmap">${heatmap(b)}</section>
@@ -160,7 +173,11 @@ export function modelPanel(data) {
 
 export const periods = {20:'1个月',60:'3个月',120:'6个月',250:'1年'}
 export const periodOptions = range => `<div class="switch" aria-label="走势区间">${Object.entries(periods).map(([v,t])=>`<button data-range="${v}" aria-pressed="${Number(v)===range}" title="${v} 个交易日">${t}</button>`).join('')}</div>`
-export function quotePanel(s,fav,range,expanded=false,candles=false) {
+export function quotePanel(s,fav,range,expanded=false,candles=false,averages=true) {
+  const legend=[5,20].map(days=>{
+    const value=movingAverage(s.close,days).at(-1)
+    return `<span>MA${days} <b>${value===null?'—':fmt(value)}</b></span>`
+  }).join('')
   const close=s.close.at(-1), delta=s.change
   return `<section class="card chart-panel">
     <div class="stock-top">
@@ -177,6 +194,10 @@ export function quotePanel(s,fav,range,expanded=false,candles=false) {
     <div class="price-row">
       <div class="price"><b>${fmt(close)}</b><span class="${tone(delta)}">${signed(close-close/(1+delta))} &nbsp;${pct(delta,true)}</span></div>
       ${periodOptions(range)}
+    </div>
+    <div class="indicators">
+      <button data-action="averages" aria-pressed="${averages}" aria-label="显示 5 日与 20 日均线">${icon('technical',14)}均线</button>
+      <div class="averages" ${averages?'':'hidden'}>${legend}</div>
     </div>
     <div class="plot"></div>
     <div class="chart-stats">

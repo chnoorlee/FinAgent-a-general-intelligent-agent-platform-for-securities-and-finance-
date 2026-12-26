@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://web.ifzq.gtimg.cn https://push2his.eastmoney.com; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
-  <meta name="theme-color" content="#0d0e13">
+  <meta name="theme-color" content="#09111b">
   <meta name="description" content="FinAgent 沪深 A 股投研工作台。查询前复权行情、量价评分、组合风险和策略回测，阅读 DeepSeek 收盘解读。">
   <title>投研工作台 · FinAgent</title>
   <link rel="icon" type="image/svg+xml" href="./brand.svg">
@@ -13,33 +13,39 @@
 </head>
 <body>
   <a class="skip" href="#content">跳至主要内容</a>
-  <aside id="sidebar" aria-label="主导航">
-    <div class="identity">
-      <a href="#desk" class="brand" aria-label="FinAgent 投研工作台"><img src="./brand.svg" width="34" height="34" alt=""><span>FinAgent</span></a>
-      <button class="icon-only collapse" data-action="collapse" aria-label="收起侧栏" aria-expanded="true" aria-controls="nav"><span data-icon="panel"></span></button>
-    </div>
-    <nav id="nav" aria-label="投研功能"></nav>
-    <div class="side-art" aria-hidden="true"></div>
-    <div class="side-bottom">
-      <a href="https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-" target="_blank" rel="noopener noreferrer"><span data-icon="github"></span><span>GitHub 仓库</span><span data-icon="out"></span></a>
-      <button disabled data-action="help"><span data-icon="info"></span><span>数据与方法</span></button>
-    </div>
-    <div class="side-note"><span data-icon="shield"></span><span>只读研究 · 未连接交易</span></div>
-  </aside>
-  <button disabled id="shade" aria-label="收起导航" data-action="menu" hidden></button>
-  <div id="workspace">
-    <header>
-      <button disabled class="icon-only mobile" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar" data-action="menu"><span data-icon="menu"></span></button>
-      <img class="mobile-mark" src="./brand.svg" width="26" height="26" alt="FinAgent">
-      <h1 id="title">投研工作台</h1>
-      <button disabled class="feed" data-action="help">行情核对中</button>
-      <span class="date"><span data-icon="calendar"></span><time></time></span>
+  <header>
+    <div class="topbar">
+      <button disabled class="icon-only mobile" aria-label="切换导航" aria-expanded="false" aria-controls="sidebar" data-action="menu"><span data-icon="menu"></span></button>
+      <a href="#desk" class="brand" aria-label="FinAgent 投研工作台"><img src="./brand.svg" width="35" height="35" alt="">FinAgent</a>
+      <div id="sidebar"><nav id="nav" aria-label="投研功能"></nav></div>
       <div class="actions">
         <button disabled class="search" aria-label="搜索代码、名称或行业" data-action="search"><span data-icon="search"></span><span>搜索股票、代码或行业</span><kbd>/</kbd></button>
+        <a class="icon-only" href="https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-" target="_blank" rel="noopener noreferrer" title="GitHub 仓库" aria-label="GitHub 仓库"><span data-icon="github"></span></a>
         <button class="icon-only" title="切换深浅主题" data-action="theme" aria-label="切换深浅主题"><span data-icon="moon"></span></button>
-        <button disabled class="primary" data-action="download" aria-label="导出研究日报"><span data-icon="download"></span><span>导出日报</span></button>
+        <button class="icon-only" data-action="help" aria-label="数据与方法" title="数据与方法"><span data-icon="info"></span></button>
+        <a class="main-link" href="https://finagent-desk.vercel.app/" hidden>访问主站<span data-icon="out"></span></a>
       </div>
-    </header>
+    </div>
+  </header>
+  <button disabled id="shade" aria-label="收起导航" data-action="menu" hidden></button>
+  <div id="workspace">
+    <div class="masthead">
+      <div class="skyline" aria-hidden="true"></div>
+      <div class="banner">
+        <div>
+          <div class="eyebrow" lang="en">A-SHARE RESEARCH</div>
+          <h1 id="title">投研工作台</h1>
+          <div class="meta">
+            <span class="date"><span data-icon="calendar"></span><time></time></span>
+            <button disabled class="feed" data-action="help">行情核对中</button>
+          </div>
+        </div>
+        <div class="tools">
+          <button class="reload" data-action="refresh" title="刷新行情" aria-label="刷新行情"><span data-icon="refresh"></span><span>刷新行情</span></button>
+          <button disabled class="primary" data-action="download" aria-label="导出研究日报"><span data-icon="download"></span><span>导出日报</span></button>
+        </div>
+      </div>
+    </div>
     <main id="content" tabindex="-1">
       <section id="loading" class="market-line">
         <div><span class="loader" aria-hidden="true"></span><span role="status">正在连接沪深行情</span></div>
@@ -47,7 +53,11 @@
       </section>
       <noscript>请启用 JavaScript 以查看投研工作台。</noscript>
     </main>
-    <footer>FinAgent · 行情可能延迟，AI 解读可能有误。仅供研究，不构成投资建议。</footer>
+    <footer>
+      <span>行情可能延迟，AI 解读可能有误。仅供研究，不构成投资建议。</span>
+      <a href="https://finagent-desk.vercel.app/">FinAgent 主站<span data-icon="out"></span></a>
+      <a href="https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-" target="_blank" rel="noopener noreferrer">GitHub 仓库<span data-icon="out"></span></a>
+    </footer>
   </div>
   <dialog aria-labelledby="dialog-title"><div id="sheet"></div></dialog>
   <div id="toast" role="status"></div>

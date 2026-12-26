@@ -1,14 +1,20 @@
-# FinAgent
-
 <div align="center">
 
-**A 股投研工作台与多智能体研究平台**
+<h1>FinAgent</h1>
+
+沪深 A 股行情与多智能体投研平台
+
+<h2><a href="https://finagent-desk.vercel.app/">打开 FinAgent 投研工作台 ↗</a></h2>
+
+[finagent-desk.vercel.app](https://finagent-desk.vercel.app/)
+
+[收盘热力图](https://finagent-desk.vercel.app/#map) · [智能选股](https://finagent-desk.vercel.app/#screen) · [研究日报](https://finagent-desk.vercel.app/#report) · [GitHub Pages 备用站](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)
+
+<a href="https://finagent-desk.vercel.app/"><img src="docs/finagent-preview.jpg" width="100%" alt="FinAgent 投研工作台，展示 2026 年 12 月 25 日收盘行情及 DeepSeek 解读。点击打开主站。"></a>
 
 [![CI](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml/badge.svg)](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-Proprietary-red)](#许可与免责声明)
-
-**[在线投研工作台 · 沪深 A 股行情与 DeepSeek 收盘解读](https://finagent-desk.vercel.app/)** · [GitHub Pages 备用站](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)
 
 [English](README.md) | 简体中文
 

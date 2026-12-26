@@ -1,14 +1,20 @@
-# FinAgent
-
 <div align="center">
 
-**A-Share Research Dashboard and Multi-Agent Platform**
+<h1>FinAgent</h1>
+
+A-share dashboard and multi-agent research platform
+
+<h2><a href="https://finagent-desk.vercel.app/">Open FinAgent · 打开投研工作台 ↗</a></h2>
+
+[finagent-desk.vercel.app](https://finagent-desk.vercel.app/)
+
+[Closing heatmap](https://finagent-desk.vercel.app/#map) · [Stock screener](https://finagent-desk.vercel.app/#screen) · [Daily report](https://finagent-desk.vercel.app/#report) · [GitHub Pages mirror](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)
+
+<a href="https://finagent-desk.vercel.app/"><img src="docs/finagent-preview.jpg" width="100%" alt="FinAgent dashboard preview with A-share quotes and DeepSeek research at the 25 December 2026 close. Open the live site."></a>
 
 [![CI](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml/badge.svg)](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-Proprietary-red)](#license--disclaimer)
-
-**[A-share quotes and DeepSeek closing research](https://finagent-desk.vercel.app/)** · [GitHub Pages mirror](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)
 
 [English](README.md) | [简体中文](README_CN.md)
 
