@@ -1,5 +1,13 @@
+import pandas as pd
+import pytest
+
 from finagent.data.repository import Repository
-from finagent.research.backtest import CrossSectionalBacktester
+from finagent.research.backtest import CrossSectionalBacktester, _performance
+
+
+def test_window_drawdown_includes_first_loss():
+    values = _performance(pd.Series([-0.1, -0.1, 0.2]), pd.Series([0.0, 0.0, 0.0]))
+    assert values.max_drawdown == pytest.approx(0.19)
 
 
 def test_backtest_is_next_session_and_cost_aware(demo_db):

@@ -6,7 +6,9 @@
 
 [![CI](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml/badge.svg)](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-Proprietary-red)](LICENSE)
+[![License](https://img.shields.io/badge/license-Proprietary-red)](#license--disclaimer)
+
+**[Open the research dashboard · Synthetic data](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)**
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -90,6 +92,14 @@ Each agent produces structured `SignalObject` payloads with evidence hashes. The
 
 ## Quick Start
 
+### Web demo
+
+[Open the research dashboard](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/) to inspect the technical, fundamental, and sentiment signals behind a stock's score. The site reads a synthetic snapshot. It has no live feed, account access, or order entry. The backtest evaluates a separate weekly momentum strategy and cannot establish the historical performance of the daily multi-agent portfolio.
+
+From the repository root, run `python -m http.server 8000 --bind 127.0.0.1 --directory site` and open the [local preview](http://127.0.0.1:8000/). The preview uses the committed snapshot and requires no frontend dependencies.
+
+To refresh the snapshot, run `python -m scripts.export_pages` in an environment with the project dependencies installed. The exporter builds `site/snapshot.json` from an isolated in-memory database. Push the update to `main` to have CI verify reproducibility and publish the static files after all checks pass.
+
 ### Prerequisites
 
 - Python 3.11 or 3.12
@@ -99,7 +109,7 @@ Each agent produces structured `SignalObject` payloads with evidence hashes. The
 
 ```powershell
 # Clone and enter
-git clone https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-.git
+git clone https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-.git FinAgent
 cd FinAgent
 
 # Configure
@@ -473,7 +483,7 @@ curl http://127.0.0.1:8000/ready
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-.git
+git clone https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-.git FinAgent
 cd FinAgent
 
 # 2. Configure environment

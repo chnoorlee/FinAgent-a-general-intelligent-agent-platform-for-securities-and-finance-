@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from decimal import Decimal
 
 import numpy as np
 import pandas as pd
@@ -48,7 +49,8 @@ def _performance(returns: pd.Series, turnover: pd.Series) -> Performance:
     annual = float((1 + total) ** (1 / years) - 1) if total > -1 else -1.0
     volatility = float(clean.std(ddof=0) * np.sqrt(252))
     sharpe = float(clean.mean() / clean.std(ddof=0) * np.sqrt(252)) if clean.std(ddof=0) else 0.0
-    drawdown = curve / curve.cummax() - 1
+    # Each window starts with unit wealth, even when the first day is a loss.
+    drawdown = curve / curve.cummax().clip(lower=1.0) - 1
     return Performance(
         total_return=total,
         annual_return=annual,
@@ -78,6 +80,10 @@ class CrossSectionalBacktester:
         self.train_ratio = train_ratio
 
     def run(self, market: pd.DataFrame) -> BacktestResult:
+        return self.run_with_curves(market)[0]
+
+    def run_with_curves(self, market: pd.DataFrame) -> tuple[BacktestResult, pd.DataFrame]:
+        """Return the same cost-adjusted results plus aligned daily wealth indices."""
         close = market.pivot(index="trade_date", columns="symbol", values="close").sort_index()
         close = close.astype(float)
         asset_returns = close.pct_change().replace([np.inf, -np.inf], np.nan).fillna(0)
@@ -120,7 +126,8 @@ class CrossSectionalBacktester:
                 pending = (trade_day, {symbol: weight for symbol in selected})
         returns = pd.Series(portfolio_returns, index=dates, name="strategy")
         turnover_series = pd.Series(turnovers, index=dates)
-        split = max(1, int(len(returns) * self.train_ratio))
+        # Avoid flooring an exact 252-session split to 251 due to binary float rounding.
+        split = max(1, int(len(returns) * Decimal(str(self.train_ratio))))
         full = _performance(returns, turnover_series)
         ins = _performance(returns.iloc[:split], turnover_series.iloc[:split])
         oos = _performance(returns.iloc[split:], turnover_series.iloc[split:])
@@ -132,7 +139,9 @@ class CrossSectionalBacktester:
             and oos.max_drawdown <= 0.20
             and oos.total_return > 0
         )
-        return BacktestResult(full, ins, oos, benchmark_total, gate, ledger)
+        result = BacktestResult(full, ins, oos, benchmark_total, gate, ledger)
+        daily = pd.DataFrame({"strategy": returns, "benchmark": benchmark})
+        return result, (1 + daily).cumprod()
 
 
 def momentum_information_coefficient(
@@ -146,7 +155,7 @@ def momentum_information_coefficient(
     signal = close / close.shift(lookback) - 1
     forward = close.shift(-horizon) / close - 1
     correlations = signal.corrwith(forward, axis=1).dropna()
-    split = int(len(correlations) * train_ratio)
+    split = int(len(correlations) * Decimal(str(train_ratio)))
     oos = correlations.iloc[split:]
     mean = float(oos.mean()) if len(oos) else 0.0
     std = float(oos.std(ddof=0)) if len(oos) else 0.0

@@ -6,7 +6,9 @@
 
 [![CI](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml/badge.svg)](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-Proprietary-red)](LICENSE)
+[![License](https://img.shields.io/badge/license-Proprietary-red)](#许可与免责声明)
+
+**[在线体验投研工作台 · 合成数据](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)**
 
 [English](README.md) | 简体中文
 
@@ -88,6 +90,14 @@ pyfinopen → 前复权/特征/PIT → T0 漏斗 → 受约束 Agent → 多空�
 
 ## 快速开始
 
+### 网页演示
+
+[打开投研工作台](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)，从标的的综合评分查看技术面、基本面和情绪信号。网页只读取合成数据快照，不提供实时行情，也无法连接交易账户或下单。策略回测单独评估周频动量策略，不能用它推断当日多智能体组合的历史收益。
+
+在仓库根目录运行 `python -m http.server 8000 --bind 127.0.0.1 --directory site`，然后访问 [本地预览](http://127.0.0.1:8000/)。预览使用已提交的快照，无需安装前端依赖。
+
+如需更新快照，在已安装项目依赖的 Python 环境中运行 `python -m scripts.export_pages`。脚本会使用独立的内存数据库生成 `site/snapshot.json`。将更新提交到 `main` 后，CI 会校验快照的可复现性，通过全部检查后自动发布静态文件。
+
 ### 环境要求
 
 - Python 3.11 或 3.12
@@ -97,7 +107,7 @@ pyfinopen → 前复权/特征/PIT → T0 漏斗 → 受约束 Agent → 多空�
 
 ```powershell
 # 克隆仓库
-git clone https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-.git
+git clone https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-.git FinAgent
 cd FinAgent
 
 # 配置环境变量
@@ -509,7 +519,7 @@ curl http://127.0.0.1:8000/ready
 
 ```bash
 # 1. 克隆仓库
-git clone https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-.git
+git clone https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-.git FinAgent
 cd FinAgent
 
 # 2. 配置环境变量

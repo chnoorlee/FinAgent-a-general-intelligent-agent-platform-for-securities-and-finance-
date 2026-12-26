@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, TypedDict
 
+import numpy as np
 import pandas as pd
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
@@ -35,6 +36,7 @@ class DailyState(TypedDict, total=False):
     trace_id: str
     started_at: float
     qc: dict[str, Any]
+    session_dates: list[str]
     metrics: list[dict[str, Any]]
     candidate_pool: list[dict[str, Any]]
     watch_pool: list[dict[str, Any]]
@@ -48,12 +50,56 @@ class DailyState(TypedDict, total=False):
     report: dict[str, Any]
 
 
+def _valid_quotes(frame: pd.DataFrame) -> np.ndarray:
+    valid = np.ones(len(frame), dtype=bool)
+    quotes = {}
+    for column in ("open", "high", "low", "close", "adj_factor", "volume", "amount"):
+        values = quotes[column] = pd.to_numeric(frame[column], errors="coerce").to_numpy(
+            dtype=float, na_value=np.nan
+        )
+        # Zero turnover is possible during a halt. A zero price is never a valid quote.
+        valid &= np.isfinite(values) & (
+            values >= 0 if column in ("volume", "amount") else values > 0
+        )
+    for price in ("open", "close"):
+        valid &= (quotes["low"] <= quotes[price]) & (quotes[price] <= quotes["high"])
+    return valid & ((quotes["volume"] == 0) == (quotes["amount"] == 0))
+
+
+def _screen_history(history: pd.DataFrame, trade_date: str) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Remove entire series before they can affect benchmark returns or cross-sectional ranks."""
+    if history.empty:
+        return history, {"excluded_stale": 0, "excluded_invalid": 0, "excluded_short": 0}
+    by_symbol = history.groupby("symbol", sort=False)
+    stale = by_symbol.trade_date.max().ne(pd.Timestamp(trade_date))
+    valid = (
+        pd.Series(_valid_quotes(history), index=history.index)
+        .groupby(history.symbol, sort=False)
+        .all()
+    )
+    # Use actual market sessions. New listings need only cover dates since their first quote.
+    calendar = pd.DatetimeIndex(history.trade_date.unique()).sort_values()
+    expected = len(calendar) - calendar.get_indexer(by_symbol.trade_date.min())
+    valid &= by_symbol.size().eq(expected)
+    invalid = ~stale & ~valid
+    short = ~stale & valid & (by_symbol.size() < 61)
+    excluded = stale | invalid | short
+    counts = {
+        "excluded_stale": int(stale.sum()),
+        "excluded_invalid": int(invalid.sum()),
+        "excluded_short": int(short.sum()),
+    }
+    return history[history.symbol.isin(excluded.index[~excluded])], counts
+
+
 def _metrics(history: pd.DataFrame) -> pd.DataFrame:
+    if history.empty:
+        return pd.DataFrame()
     rows: list[dict[str, Any]] = []
     benchmark_returns = (
         history.pivot(index="trade_date", columns="symbol", values="close")
         .astype(float)
-        .pct_change()
+        .pct_change(fill_method=None)
         .mean(axis=1)
     )
     for symbol, group in history.groupby("symbol", sort=False):
@@ -61,7 +107,7 @@ def _metrics(history: pd.DataFrame) -> pd.DataFrame:
         if len(group) < 61:
             continue
         close = group.close.astype(float)
-        returns = close.pct_change()
+        returns = close.pct_change(fill_method=None)
         last = group.iloc[-1]
         item = {
             "symbol": symbol,
@@ -169,6 +215,7 @@ class DailyPipeline:
     def qc(self, state: DailyState) -> dict[str, Any]:
         self._guard()
         history = self._tool(state, "get_market_history", state["trade_date"], sessions=320)
+        history, exclusions = _screen_history(history, state["trade_date"])
         metrics = _metrics(history)
         sessions = int(history.trade_date.nunique()) if not history.empty else 0
         metadata_complete = bool(
@@ -183,15 +230,22 @@ class DailyPipeline:
         )
         qc = {
             "status": status,
+            "trade_date": state["trade_date"],
             "sessions": sessions,
             "symbols": len(metrics),
             "security_metadata_complete": metadata_complete,
+            **exclusions,
         }
         with self.tracer.span(state["trace_id"], "qc_t0", qc) as result:
             result.update(qc)
         if status == "blocked":
             raise RuntimeError(f"data quality blocked downstream: {qc}")
-        return {"qc": qc, "metrics": metrics.to_dict("records")}
+        calendar = pd.DatetimeIndex(history.trade_date.unique()).sort_values()
+        return {
+            "qc": qc,
+            "session_dates": calendar.strftime("%Y-%m-%d").tolist(),
+            "metrics": metrics.to_dict("records"),
+        }
 
     def funnel_l1(self, state: DailyState) -> dict[str, Any]:
         self._guard()
@@ -238,9 +292,23 @@ class DailyPipeline:
         sentiment_meta: dict[str, dict[str, Any]] = {}
         ranked: list[dict[str, Any]] = []
         all_signals: list[SignalObject] = []
+        if not state.get("session_dates"):
+            raise RuntimeError("missing session calendar for technical signals; rerun daily QC")
+        calendar = pd.DatetimeIndex(state["session_dates"])
         for index, item in enumerate(state["watch_pool"], 1):
             symbol = item["symbol"]
             frame = self._tool(state, "get_price_adj", symbol, trade_day, 320)
+            # A scheduled run can resume after the source data has changed since QC.
+            if (
+                len(frame) < 250
+                or frame.index[-1] != pd.Timestamp(trade_day)
+                or not frame.index.equals(calendar[-item["listed_sessions"] :])
+                or not _valid_quotes(frame).all()
+                or float(frame.volume.iloc[-1]) <= 0
+            ):
+                raise RuntimeError(
+                    f"stale or invalid prices block technical signal: {symbol} {trade_day}"
+                )
             technical = generate_technical_signal(symbol, trade_day, frame, index)
             query = "风险 订单 政策"
             lexical_news = self._tool(
