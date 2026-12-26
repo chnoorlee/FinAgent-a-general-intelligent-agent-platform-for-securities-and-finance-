@@ -1,5 +1,5 @@
 import {readFile,writeFile} from 'node:fs/promises'
-import {quoteBoard,validSnapshot,comparePacks} from '../site/quotes.js'
+import {quoteBoard,validSnapshot} from '../site/quotes.js'
 import {collect} from './quote_feed.mjs'
 
 const [previousFile,output]=process.argv.slice(2)
@@ -14,6 +14,6 @@ const next=await collect(previous,{timeout:150000,cloud:true})
 const b=quoteBoard(next)
 console.log(b.date,b.from,b.to,b.quoted,'traded',b.total,'directory records',b.providers,b.directory)
 if(b.from<'15:00:00')throw Error('Not a closing observation')
-if(next.directory!=='cninfo')throw Error('Directory refresh failed')
-if(comparePacks(next,previous)>0)await writeFile(output,JSON.stringify(next)+'\n',{flag:'wx'})
+if(next.directory==='previous')console.warn('CNINFO unavailable, using verified directory from',b.directoryDate)
+if(next.date>previous.date)await writeFile(output,JSON.stringify(next)+'\n',{flag:'wx'})
 else console.log('No newer verified session')

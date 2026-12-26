@@ -20,11 +20,18 @@ export function validPrices(prices) {
     // Require compatible turnover and lot units (allow one rounded lot).
     && yuan>=low*Math.max(lots-1,0)*100-1 && yuan<=high*(lots+1)*100+1
 }
+// Carry the original directory session through consecutive provider outages.
+export function recentDirectory(asOf,date) {
+  if(typeof asOf!=='string'||!/^20\d\d-\d\d-\d\d$/.test(asOf))return false
+  const day=new Date(asOf)
+  return !!(day.getUTCDay()%6)&&day.toISOString().slice(0,10)===asOf&&asOf<=date&&Date.parse(date)-day.getTime()<=7*86400000
+}
 export function validSnapshot(pack,now=Date.now()) {
   if(pack?.version!==1 || !Array.isArray(pack.rows) || pack.rows.length<5000 || pack.rows.length>12000
     || !['cninfo','previous'].includes(pack.directory) || typeof pack.date!=='string' || !/^20\d\d-\d\d-\d\d$/.test(pack.date))return false
   const day=new Date(pack.date)
   if(!(day.getUTCDay()%6) || day.toISOString().slice(0,10)!==pack.date)return false
+  if(pack.directory==='previous'&&!recentDirectory(pack.directoryDate,pack.date))return false
   const limit=new Date(now+8*3600000+300000).toISOString()
   if(pack.date>limit.slice(0,10))return false
   let prev='',verified=0
@@ -55,7 +62,8 @@ export function quoteBoard(pack) {
   const traded=rows.filter(s=>s.price!=null)
   const times=traded.map(s=>s.time).sort()
   const up=traded.filter(s=>s.change>0).length,down=traded.filter(s=>s.change<0).length
-  return {date:pack.date,directory:pack.directory,rows,up,down,flat:traded.length-up-down,quoted:traded.length,
+  return {date:pack.date,directory:pack.directory,directoryDate:pack.directory==='previous'?pack.directoryDate:pack.date,
+    rows,up,down,flat:traded.length-up-down,quoted:traded.length,
     total:rows.length,amount:traded.reduce((n,s)=>n+s.amount,0),from:times[0],to:times.at(-1),
     providers:[...new Set(traded.map(s=>s.source))].join(' / '),byCode:new Map(rows.map(s=>[s.symbol,s]))}
 }

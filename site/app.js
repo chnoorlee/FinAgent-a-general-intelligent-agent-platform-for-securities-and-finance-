@@ -71,7 +71,9 @@ function setStatus() {
   const stale=study&&(study.date<book?.date||Date.now()-Date.parse(study.date+'T15:00:00+08:00')>72*3600000)
   $('.feed').textContent=whole?(book?'行情快照':'行情核对中'):archived?'精选存档':!study?(studyFailed?'研究暂缺':'核对中'):
     (fromBackup?'备用快照 · ':stale?'可能滞后 · ':'')+'收盘评分 '+study.scores.length+' 只'
-  $('.feed').classList.toggle('historical',archived||!whole&&(fromBackup||stale))
+  const olderDirectory=!whole&&!archived&&study&&study.directoryDate<study.date
+  if(olderDirectory)$('.feed').textContent+=' · 目录 '+study.directoryDate
+  $('.feed').classList.toggle('historical',archived||!whole&&(fromBackup||stale||!!olderDirectory))
   const download=$('[data-action="download"]')
   download.disabled=!current
   const label=whole?'导出列表':archived?'导出存档':({screen:'导出选股',risk:'导出组合',test:'导出净值'})[route]||'导出日报'
@@ -421,7 +423,7 @@ function renderBoard(){
   const active=now.getUTCDay()%6 && ((clock>='09:30'&&clock<'11:45')||(clock>='13:00'&&clock<'15:15'))
   const old=age>(active?15*60000:72*3600000)
   $('#quote-status').innerHTML=`<div><span class="source">${icon('wave',16)}${book.providers} · ${book.from} – ${book.to}</span>
-    <span>${old?'可能滞后 · ':''}${origin} · 北京时间${book.directory==='previous'?' · 沿用上期目录':''}</span></div>
+    <span>${old?'可能滞后 · ':''}${origin} · 北京时间${book.directory==='previous'?' · 沿用 '+book.directoryDate+' 目录':''}</span></div>
     <button class="link" data-action="missing">未获报价 ${missing} 只 ${icon('chevron',14)}</button>`
   if($('#summary'))$('#summary').innerHTML=board.summary(book)
   updateBoardTable()

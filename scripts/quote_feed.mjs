@@ -70,13 +70,21 @@ async function batch(ids,source,signal) {
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 export async function collect(previous,{timeout=25000,cloud=false}={}) {
   const signal=AbortSignal.timeout(timeout)
-  let rows,origin
-  try {
-    const body=await text('https://www.cninfo.com.cn/new/data/szse_stock.json',signal,cloud?24000:4500)
-    rows=directory(JSON.parse(body).stockList)
-    if(previous && rows.length<previous.rows.length*.99)throw Error('Incomplete directory')
-    origin='cninfo'
-  } catch {
+  let rows,origin='cninfo'
+  for(let attempt=0;attempt<(cloud?2:1);attempt++){
+    if(attempt)await pause(1500)
+    try {
+      const body=await text('https://www.cninfo.com.cn/new/data/szse_stock.json',signal,cloud?24000:4500)
+      const candidates=directory(JSON.parse(body).stockList)
+      if(previous && candidates.length<previous.rows.length*.99)throw Error('Incomplete directory')
+      rows=candidates
+      break
+    } catch(error) {
+      if(cloud)console.warn('CNINFO attempt',attempt+1,error.cause?.code||error.name)
+      if(signal.aborted||/HTTP (403|429)/.test(error.message))break
+    }
+  }
+  if(!rows){
     if(!previous)throw Error('Missing A-share directory')
     rows=previous.rows.map(r=>r.slice(0,3))
     origin='previous'
@@ -121,7 +129,8 @@ export function assemble(rows,origin,observations,previous) {
     const q=observations.get(ticker(row[0]))
     return q?.date===date?[...row,...q.fields]:row
   })}
-  if(!validSnapshot(pack) || (previous && date<previous.date))throw Error('Incomplete or regressive A-share snapshot')
+  if(origin==='previous')pack.directoryDate=previous?.directory==='cninfo'?previous.date:previous?.directoryDate
+  if(!validSnapshot(pack) || (previous && date<previous.date))throw Error('Incomplete or regressive A-share snapshot or expired directory')
   if(previous) {
     const prior=new Set(previous.rows.filter(r=>r.length>3).map(r=>r[0]))
     if(pack.rows.filter(r=>r.length===3&&prior.has(r[0])).length>5)throw Error('Unexpected loss of coverage')

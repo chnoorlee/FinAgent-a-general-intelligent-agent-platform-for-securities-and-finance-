@@ -1,4 +1,4 @@
-import {ticker,validIdentity} from './quotes.js'
+import {ticker,validIdentity,recentDirectory} from './quotes.js'
 
 function check(ok,field){
   if(!ok)throw Error('全市场研究校验未通过 · '+field)
@@ -56,6 +56,8 @@ function checkRanks(scores){
 export function decodeStudy(p,now=Date.now()){
   const {date,calendar,rows,model:m,backtest:b}=p||{}
   check(p?.version===1&&tradingDate(date)&&Date.parse(date+'T15:00:00+08:00')<=now,'收盘日期')
+  const directoryDate=p.directoryDate===undefined?date:p.directoryDate
+  check(recentDirectory(directoryDate,date),'目录日期')
   check(Array.isArray(calendar)&&calendar.length>=440&&calendar.length<=520&&calendar.at(-1)===date&&
     calendar.every((d,i)=>tradingDate(d)&&(!i||d>calendar[i-1])),'交易日历')
   check(Array.isArray(rows)&&rows.length>=5000&&rows.length<=12000,'股票目录')
@@ -102,5 +104,5 @@ export function decodeStudy(p,now=Date.now()){
     &&b.holdings.filter(h=>h.stale).length===b.stalePositions
     &&Math.abs(b.holdings.reduce((sum,h)=>sum+h.weight,b.cash)-1)<1e-6,'回测持仓')
   checkRanks(scores)
-  return {date,calendar,total:rows.length,model:m,backtest:b,byCode,scores,missing,counts}
+  return {date,directoryDate,calendar,total:rows.length,model:m,backtest:b,byCode,scores,missing,counts}
 }

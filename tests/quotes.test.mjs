@@ -68,6 +68,22 @@ test('no blending across dates, regressive replacements or batch-sized gaps',()=
   assert.throws(()=>assemble(rows,'cninfo',new Map(),pack))
 })
 
+test('directory fallback preserves its original date, never carries prices, and expires after seven days',()=>{
+  const records=new Map(pack.rows.filter(r=>r.length>3).map(r=>[ticker(r[0]),{date:pack.date,fields:r.slice(3)}]))
+  const earlier=n=>new Date(Date.parse(pack.date)-n*86400000).toISOString().slice(0,10)
+  const prior={...pack,directory:'previous',date:earlier(1),directoryDate:earlier(7)}
+  const id=records.keys().next().value
+  records.delete(id)
+  const merge=()=>assemble(rows,'previous',records,prior)
+  const restored=quoteBoard(merge())
+  assert.equal(restored.directoryDate,earlier(7))
+  assert.equal(restored.byCode.get(id.slice(2)).price,undefined)
+  prior.directoryDate=earlier(8)
+  assert.throws(merge,/expired directory/)
+  assert.ok(validSnapshot(assemble(rows,'cninfo',records,prior)))
+  assert.equal(validSnapshot({...pack,directory:'previous'}),false)
+})
+
 test('quote transport verifies identity, timestamp, duplicates, STAR and Sina volume units',()=>{
   const id='sh688001'
   const request=new Set([id])

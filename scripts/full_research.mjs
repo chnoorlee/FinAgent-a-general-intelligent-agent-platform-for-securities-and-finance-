@@ -106,7 +106,7 @@ const rows=listed.map(s=>{
   return [...identity,r.source,s.price,round(s.change),round(a.score),round(a.m20),round(a.m60),
     round(a.vol),round(a.dd),round(a.vr),...a.contributions.map(round)]
 })
-const pack={version:1,date,calendar,model,backtest,rows,sources}
+const pack={version:1,date,directoryDate:book.directoryDate,calendar,model,backtest,rows,sources}
 const study=decodeStudy(pack)
 console.log('Validated',date,study.scores.length,'scored',study.missing.length,'excluded',study.backtest.universe,'backtested',model.samples,'training labels')
 console.log('Eligible',Object.fromEntries(['sh','sz','bj'].map(m=>[m,study.scores.filter(s=>s.id.startsWith(m)).length])))

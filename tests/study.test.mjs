@@ -28,10 +28,13 @@ test('full-market decoding rejects inaccurate coverage, score, decision, NAV or 
   const p=fixture()
   const decode=()=>decodeStudy(p,Date.parse(quotes.date)+86400000)
   const book=decode()
+  assert.equal(book.directoryDate,quotes.date)
+  p.directoryDate=new Date(Date.parse(quotes.date)-7*86400000).toISOString().slice(0,10)
+  assert.equal(decode().directoryDate,p.directoryDate)
   assert.equal(book.total,book.scores.length)
   assert.equal(book.scores.at(-1).rank,1)
   for(const [obj,key,value] of [
-    [p,'rows',p.rows.slice(0,30)],[p.rows[0],6,101],[p.rows[1],0,p.rows[0][0]],
+    [p,'directoryDate','2000-01-03'],[p,'rows',p.rows.slice(0,30)],[p.rows[0],6,101],[p.rows[1],0,p.rows[0][0]],
     [p.model,'trainingWeeks',0],[p.model,'coefficients',[0,0,0,0,null]],
     [p.backtest,'oos_passes_gate',true],[p.backtest,'minEligible',-1],[p.backtest.symbols,1,'000000'],
     [p.backtest.out_of_sample,'total_return',.1],[p.backtest,'cash',.9],[p.backtest.strategy,2,0]

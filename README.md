@@ -102,7 +102,7 @@ Each agent produces structured `SignalObject` payloads with evidence hashes. The
 
 [Browse Shanghai, Shenzhen and Beijing A shares](https://finagent-desk.vercel.app/). Search by ticker, Chinese name or pinyin initials. Filter by exchange, board and price direction. Open a stock for its quote and daily chart. Watchlists stay in the browser. CSV exports cover all filtered pages.
 
-- CNINFO supplies candidate codes. Tencent Finance supplies batched quotes and Sina Finance fills gaps after validation. Rows show the provider and Beijing time. Zero-turnover observations and missing quotes are separate and excluded from breadth. Candidates may include pending listings.
+- CNINFO supplies candidate codes. On failure, the last verified directory can be used for up to seven calendar days. Its date is shown and new listings may be missing. Prices are always checked for the displayed session. Tencent Finance supplies batched quotes and Sina Finance fills gaps after validation. Rows show the provider and Beijing time. Zero-turnover observations and missing quotes are separate and excluded from breadth. Candidates may include pending listings.
 - Visible market pages check for updates every three minutes from 09:30 to 16:30 Beijing time on weekdays. Vercel caches quotes for 120 seconds. Batched quotes may lag. Daily charts prefer the Vercel cache and fall back to direct requests to Tencent Finance and Eastmoney. A backup uses adjusted Sina bars verified against the published close. Charts can also show explicitly labeled unadjusted Sina bars checked against a Tencent quote.
 
 #### Scores, screening and backtests
