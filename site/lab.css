@@ -40,6 +40,14 @@
 .lab .limit h3 {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .lab .limit p {margin:6px 0;font-size:13px}
 .lab .limit {padding:14px 0}
+.lab .limit progress {appearance:none;border:0;background:var(--track);border-radius:8px;overflow:hidden;height:7px}
+.lab .limit progress::-webkit-progress-bar {background:var(--track)}
+.lab .limit progress::-webkit-progress-value {background:var(--plot);border-radius:8px}
+.lab .limit progress::-moz-progress-bar {background:var(--plot);border-radius:8px}
+.lab .metrics {background:var(--veil);padding:16px 0;border-radius:10px;gap:0}
+.lab .metrics div {border-left:1px solid var(--line);padding-inline:18px}
+.lab .metrics div:first-child {border:0}
+.lab .metrics b {letter-spacing:-.4px}
 .lab .table-wrap:focus-visible {outline-offset:-3px}
 .lab-steps {display:flex;align-items:center;gap:6px}
 .lab-steps button {border-radius:6px;border:1px solid var(--line);width:30px;height:30px;color:var(--accent)}
@@ -56,6 +64,10 @@
   .lab-screen :is(input,select) {font-size:13px}
   .lab-coverage {gap:10px}
 }
+@media(max-width:800px) {
+  .lab .metrics {row-gap:16px;padding:14px 0}
+  .lab .metrics div:nth-child(3) {border:0}
+}
 @media(max-width:660px) {
   .lab-inputs {grid-template-columns:1fr 1fr auto}
   .lab-inputs .query {grid-column:1/-1}
@@ -67,7 +79,7 @@
   .lab-screen select {padding:8px 4px}
   .lab-screen .text-btn {padding:4px}
   .lab-screen details {margin-top:12px}
-  .lab .metrics div {padding-left:10px}
+  .lab .metrics div {padding-inline:10px}
   .lab .pager {gap:8px}
   .lab .lab-table :is(td,th) {padding-inline:8px}
   .lab .lab-table :is(td,th):first-child {padding-inline:3px 0}
@@ -90,7 +102,10 @@
 #desk-chart {min-width:0;display:grid}
 #desk-chart>.padded {align-self:stretch}
 #desk-indices:empty {display:none}
-.study-report {max-width:1050px;margin:auto}
+.study-report {width:100%;max-width:1000px;margin:auto;padding:clamp(var(--pad),3vw,44px)}
+.study-report h3 {display:flex;align-items:center;gap:10px;font-size:16px;margin-top:10px}
+.study-report h3::before {content:"";height:1em;width:4px;background:var(--plot);border-radius:2px}
+.study-report p {line-height:1.95}
 .lab-method {margin-top:14px;display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .lab-method .link {order:2;font-size:12px}
 .lab-method details {margin-top:0}

@@ -18,6 +18,10 @@
 !scripts/publications.mjs
 !scripts/interpret.mjs
 !scripts/insight_store.mjs
+!scripts/source_http.mjs
+!scripts/stock_context.mjs
+!scripts/stock_events.mjs
+!scripts/stock_fundamentals.mjs
 !scripts/quote_feed.mjs
 !scripts/market_brief.mjs
 .env*

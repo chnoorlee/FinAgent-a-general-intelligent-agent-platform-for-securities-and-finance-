@@ -24,6 +24,8 @@ function client(options={}){
   const store=memory(),calls=[]
   const handler=createHandler({
     env,store,clock:()=>start,snapshot:async()=>({book}),
+    context:async quote=>({checkedAt:start,news:[],announcements:quote.time?[{title:'测试用公告标题',date,
+      source:'东方财富',url:'https://data.eastmoney.com/notices/stock/'+quote.symbol+'.html'}]:[],financials:null,flow:null}),
     generate:async facts=>{calls.push(facts);return observation},...options
   })
   async function send(body={symbol,date},headers={},method='POST',url='/api/insight'){
@@ -68,6 +70,45 @@ test('One click on a non-archive stock. Other clients reuse the same validated n
   assert.equal('symbol' in calls[0],false)
   assert.ok(!JSON.stringify(await store.read()).includes(ip))
   assert.equal((await send({symbol:book.rows.find(q=>q.time&&!q.price).symbol,date})).data.scope,'suspended')
+})
+test('only a deliberate request can pay for updated news, and a transient outage preserves the fuller note',async()=>{
+  let news={title:'测试公司最新动态',date,source:'东方财富',url:'https://finance.eastmoney.com/a/1.html'}
+  const row={title:'公司公告标题',date,source:'东方财富',url:'https://data.eastmoney.com/notices/stock/'+symbol+'.html'}
+  let checkedAt=start
+  const {send,calls,store}=client({context:async()=>({checkedAt,announcements:[row],
+    news:news?[news]:[],flow:null,financials:null})})
+  assert.equal((await send()).data.cached,false)
+  checkedAt+=500
+  news.url='https://finance.eastmoney.com/a/2.html'
+  assert.equal((await send()).data.cached,true)
+  news.title='测试公司进展更新'
+  assert.equal((await send(undefined,{'x-finagent-check':'1'})).status,503)
+  assert.equal(calls.length,1)
+  assert.equal((await send()).data.cached,false)
+  const last=news
+  news=null
+  const partial=await send()
+  assert.equal(partial.status,503)
+  assert.equal(partial.data.degraded,true)
+  news=last
+  assert.equal((await send()).data.cached,true)
+  assert.equal(calls.length,2)
+  assert.doesNotMatch(JSON.stringify(await store.read()),/公司进展|公司最新|eastmoney/)
+})
+
+test('directory-only listings use public disclosures without inventing a quote or charging for empty results',async()=>{
+  const missing=book.rows.find(q=>!q.time).symbol
+  const announcements=[]
+  const {send,calls}=client({context:async()=>({checkedAt:start,announcements,news:[],financials:null,flow:null})})
+  assert.equal((await send()).status,503)
+  assert.equal((await send({symbol:missing,date})).status,422)
+  assert.equal(calls.length,0)
+  announcements.push({title:'公司公告标题',date,source:'东方财富',url:'https://data.eastmoney.com/notices/stock/'+missing+'.html'})
+  const result=await send({symbol:missing,date})
+  assert.equal(result.status,200)
+  assert.equal(result.data.scope,'disclosures')
+  assert.equal(result.data.close,null)
+  assert.deepEqual(calls,[{traded:-1}])
 })
 test('Two independent workers race for the first write and only one calls the model',async()=>{
   const store=memory()

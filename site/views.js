@@ -10,7 +10,7 @@ export const routes = {
 export function insightIntro(book){
   return `<section class="card insight-intro" aria-label="解读说明">
     <div><h2>${icon('ai',21)}DeepSeek 个股解读 <span class="badge">沪深京目录 · ${fmt(book.total,0)} 只</span></h2>
-      <p>点选一只股票，查看最近已核验收盘日的走势、成交与风险。浏览列表和搜索时不会调用模型。</p></div>
+      <p>点选股票，综合收盘行情、最新新闻、公告、财报和资金流向。每项资料均可查来源和时间，搜索和浏览不调用模型。</p></div>
     <a class="link" href="#archive">${icon('clock',16)}历史解读 ${icon('chevron',14)}</a>
   </section>`
 }
@@ -92,7 +92,7 @@ export function archiveText(b) {
   ].join('\n\n')
 }
 export function archiveHelp() {
-  return '<p>需要至少 24 只股票与有效基准指数的同期日线才能展示研究工作台。行情源暂时无法访问或数据不完整时，可通过搜索单独查询六位代码，也可稍后重试。</p><p>收盘存档记录生成 DeepSeek 解读时使用的指标。涨跌和最大回撤基于前复权收盘价，波动率为最近 20 个交易日收益率的日标准差，成交量与此前 20 日均量比较。页面展示的统计基于这些四舍五入后的指标。</p><p>行情来自腾讯财经或东方财富。AI 仅接收匿名指标，可能出错。历史研究仅供参考，未经授权请勿转载行情。</p>'
+  return '<p>需要至少 24 只股票与有效基准指数的同期日线才能展示研究工作台。行情源暂时无法访问或数据不完整时，可通过搜索单独查询六位代码，也可稍后重试。</p><p>收盘存档记录生成 DeepSeek 解读时使用的指标。涨跌和最大回撤基于前复权收盘价，波动率为最近 20 个交易日收益率的日标准差，成交量与此前 20 日均量比较。页面展示的统计基于这些四舍五入后的指标。</p><p>行情来自腾讯财经或东方财富。历史存档的 AI 仅接收匿名量价指标，可能出错。历史研究仅供参考，未经授权请勿转载行情。</p>'
 }
 const heatRows=(b,key)=>archivedRows(b,'',String(key))
 
@@ -254,7 +254,7 @@ export function evidence(s,data) {
     <section class="evidence"><h3>行情依据 · ${esc(s.source)}</h3><dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
     <code>${esc(s.decision_id)}</code></section>
     <section class="evidence"><h3>DeepSeek 解读 · AI 生成</h3><p>${assessmentLine(data,s)}</p>
-    <p class="hint">模型仅解释量价指标，不生成价格、排名或组合权重。未接入企业财报及新闻。</p></section>`
+    <p class="hint">历史解读仅依据当时的量价指标。<a class="link" href="#map">查看最新个股资料与解读</a></p></section>`
 }
 
 export const matching = (stocks,q) => stocks.filter(s=>[s.name,s.symbol,s.industry].some(t=>t.includes(q.trim())))
@@ -388,7 +388,7 @@ export function help(data) {
     <h3>行情与时效</h3><p>浏览器直接访问腾讯财经，失败时尝试东方财富。每次打开或点击刷新获取最新可用日线，盘中数据可能延迟。股票使用前复权价格，成交量折算为股。日涨跌以行情源提供的昨收参考价计算，其他区间按前复权收盘价计算。红涨绿跌。</p>
     <h3>覆盖范围</h3><p>固定观察 30 只沪深 A 股和 4 个市场指数。上方搜索可按完整六位代码查阅研究池外的沪深 A 股。评分使用最近 251 个收盘日与指数对齐、每日有成交的样本。有效股票不足 24 只时暂停评分，回测也需至少 24 只全期对齐的股票。指数或个股数据缺失时剔除该项。</p>
     ${data.failed.length?`<p>本次缺失或未通过校验的代码为 ${data.failed.map(esc).join('、')}。</p>`:''}
-    <h3>量价评分与模型</h3><p>评分依据同一研究池的动量和波动率排名。80、60 和 40 分分别为 A、B 和 C 档下限，其余为 D 档。DeepSeek 在服务端基于收盘后的指标生成解读，日期及指标核对通过后才会展示。未提供实时问答、财报或舆情分析。</p>
+    <h3>量价评分与模型</h3><p>评分依据同一研究池的动量和波动率排名。80、60 和 40 分分别为 A、B 和 C 档下限，其余为 D 档。DeepSeek 在服务端基于收盘后的指标生成解读，日期及指标核对通过后才会展示。历史存档只含量价分析。<a class="link" href="#map">个股解读</a>可核对新闻、公告、财报与资金流向。</p>
     <h3>数据与隐私</h3><p>只读研究工具。行情方会收到查询代码。自选和主题仅保存在本浏览器，未发送给模型。无券商账户连接，不提供下单功能。请遵循数据源使用条款，未经许可请勿转载行情。</p>
     <a class="link" href="https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/blob/main/site/research.js" target="_blank" rel="noopener noreferrer">查看计算方法 ${icon('out',16)}</a>`
 }

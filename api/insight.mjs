@@ -2,7 +2,9 @@ import {isIP} from 'node:net'
 import {latestRelease} from '../scripts/publications.mjs'
 import {quoteBoard,stockCode} from '../site/quotes.js'
 import {decodeStudy} from '../site/study.js'
-import {interpret,makeFacts} from '../scripts/interpret.mjs'
+import {interpret,makeFacts,modelEvidence} from '../scripts/interpret.mjs'
+import {stockContext} from '../scripts/stock_context.mjs'
+import {coverage} from '../site/evidence.js'
 import {analyze} from '../scripts/insight_store.mjs'
 
 const sites=new Set(['https://finagent-desk.vercel.app','https://chnoorlee.github.io'])
@@ -30,7 +32,7 @@ function input(req){
   return body
 }
 
-export function createHandler({snapshot=verifiedClose,store,clock=Date.now,generate=interpret,env=process.env}={}){
+export function createHandler({snapshot=verifiedClose,context=stockContext,store,clock=Date.now,generate=interpret,env=process.env}={}){
   return async function handler(req,res){
     const headers=req.headers
     res.setHeader('Vary','Origin')
@@ -45,7 +47,7 @@ export function createHandler({snapshot=verifiedClose,store,clock=Date.now,gener
     res.setHeader('Access-Control-Allow-Origin',headers.origin)
     res.setHeader('Access-Control-Expose-Headers','Retry-After')
     res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS')
-    res.setHeader('Access-Control-Allow-Headers','Content-Type')
+    res.setHeader('Access-Control-Allow-Headers','Content-Type, X-FinAgent-Check')
     if(req.method==='OPTIONS')return send(204)
     if(req.method!=='POST'){
       res.setHeader('Allow','POST, OPTIONS')
@@ -68,15 +70,23 @@ export function createHandler({snapshot=verifiedClose,store,clock=Date.now,gener
       const age=clock()-Date.parse(date+'T15:00:00+08:00')
       if(!(age>=0&&age<=10*86400000))return send(409)
       const quote=book.byCode.get(symbol)
-      if(!quote?.time||quote.time<'15:00:00')return send(422)
-      const facts=makeFacts(quote,scores?.get(symbol))
-      if(!facts)return send(422)
-      const scope=!facts.traded?'suspended':facts.percentile==null?'quote':'full'
-      const result=await analyze({symbol,date,scope,key,ip,store,clock,dailyFacts:makeFacts(quote),generate:()=>generate(facts,key)})
+      if(!quote||quote.time&&quote.time<'15:00:00')return send(422)
+      const facts=makeFacts(quote,scores?.get(symbol))??{traded:-1}
+      const scope=facts.traded===-1?'disclosures':!facts.traded?'suspended':facts.percentile==null?'quote':'full'
+      const evidence=await context(quote,date,clock(),book.rows)
+      const sources={symbol,date,scope,evidence,close:quote.time?{source:quote.source,time:quote.time}:null}
+      if(!coverage(evidence))return send(quote.time?503:422,sources)
+      // Hash only information used for interpretation. A new fetch timestamp or
+      // a different article URL alone must not trigger another paid generation.
+      const dailyFacts={close:makeFacts(quote),context:modelEvidence(evidence,date)}
+      const result=await analyze({symbol,date,scope,key,ip,store,clock,dailyFacts,
+        checkOnly:headers['x-finagent-check']==='1',
+        generate:()=>generate(facts,key,fetch,evidence,date)})
       if(result.retry)res.setHeader('Retry-After',String(result.retry))
-      if(result.status!==200)return send(result.status)
+      if(result.status!==200)return send(result.status,[429,502,503].includes(result.status)?
+        {...sources,...(result.degraded?{degraded:true}:{})}:undefined)
       const {item,cached}=result
-      return send(200,{symbol,date,cached,scope:item.scope,model:'deepseek-flash',
+      return send(200,{...sources,cached,scope:item.scope,model:'deepseek-flash',
         generatedAt:new Date(item.at).toISOString(),note:item.note})
     }catch(error){
       // Bounded operational labels only. Never expose provider messages or headers.

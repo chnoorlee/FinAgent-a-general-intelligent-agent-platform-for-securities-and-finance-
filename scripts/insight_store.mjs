@@ -2,6 +2,7 @@ import {createHash,createHmac,randomUUID} from 'node:crypto'
 import {setTimeout as pause} from 'node:timers/promises'
 import {stockCode} from '../site/quotes.js'
 import {validNote} from './interpret.mjs'
+import {evidenceTTL} from '../site/evidence.js'
 
 // One private, size-bounded document. All instances reserve against the same
 // ETag before contacting DeepSeek. Never fallback to instance-local quotas.
@@ -32,7 +33,7 @@ const record=x=>x!==null&&typeof x==='object'&&Object.getPrototypeOf(x)===Object
 const validDay=x=>typeof x==='string'&&/^20\d\d-\d\d-\d\d$/.test(x)&&new Date(x).toISOString().slice(0,10)===x
 function validEntry([symbol,e]){
   return stockCode.test(symbol)&&Number.isSafeInteger(e?.at)&&typeof e.token==='string'&&typeof e.revision==='string'
-    &&['quote','full','suspended'].includes(e.scope)
+    &&['quote','full','suspended','disclosures'].includes(e.scope)
     &&(e.status==='ready'?validNote(e.note):['pending','failed'].includes(e.status))
 }
 function validState(s){
@@ -74,13 +75,20 @@ async function transact(store,date,clock,change){
   }
 }
 
-function reserve(s,now,{symbol,scope,ip,key,token,revision}){
+function reserve(s,now,{symbol,scope,ip,key,token,revision,checkOnly,sources}){
   const previous=s.entries[symbol]
   if(previous){
     if(previous.status==='ready'&&previous.revision===revision)return {status:200,item:previous,cached:true}
+    // Providers can briefly disappear on another instance. Do not overwrite
+    // a more complete note or charge again until the sources can be rechecked.
+    if(previous.status==='ready'&&(previous.sources&~sources)&&now-previous.at<2*evidenceTTL)
+      return {status:503,degraded:true,retry:Math.ceil((2*evidenceTTL-now+previous.at)/1000)}
     if(previous.status==='pending'&&now-previous.at<75000)return {status:202,retry:4}
     if(previous.status==='failed'&&now-previous.at<60000)return {status:502,retry:60}
   }
+  // A status poll can never reserve another generation, even across instances
+  // that see different news headlines or a temporarily incomplete source.
+  if(checkOnly)return {status:503}
   // The daily pseudonym is only used to count new attempts. Raw IPs are not stored.
   const client=createHmac('sha256',key).update('quota/'+s.day+'/'+ip).digest('hex')
   const counter=s.clients[client]??{n:0,recent:[]}
@@ -97,15 +105,18 @@ function reserve(s,now,{symbol,scope,ip,key,token,revision}){
   }
   s.used++
   s.clients[client]={n:counter.n+1,recent:[...recent,now]}
-  s.entries[symbol]={status:'pending',at:now,token,scope,revision}
+  s.entries[symbol]={status:'pending',at:now,token,scope,revision,sources}
   return {write:true,status:201}
 }
 
-export async function analyze({symbol,date,scope,ip,key,generate,dailyFacts,store=blobStore,clock=Date.now}){
+export async function analyze({symbol,date,scope,ip,key,generate,dailyFacts,checkOnly=false,store=blobStore,clock=Date.now}){
   const token=randomUUID()
   // The arrival of optional history alone must not bill an existing quote-only note again.
   const revision=createHash('sha256').update(JSON.stringify(dailyFacts??{})).digest('hex')
-  const reservation=await transact(store,date,clock,(s,t)=>reserve(s,t,{symbol,scope,ip,key,token,revision}))
+  const c=dailyFacts?.context
+  const sources=c?[c.news.length,c.announcements.length,c.financials,c.flow]
+    .reduce((mask,present,i)=>present?mask|(1<<i):mask,0):0
+  const reservation=await transact(store,date,clock,(s,t)=>reserve(s,t,{symbol,scope,ip,key,token,revision,checkOnly,sources}))
   if(reservation.status!==201)return reservation
   let note
   try{note=await generate()}catch{ /* Keep the reservation charged and record a cooldown. */ }

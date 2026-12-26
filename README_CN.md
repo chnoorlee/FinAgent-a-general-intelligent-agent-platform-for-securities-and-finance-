@@ -114,8 +114,10 @@ pyfinopen → 前复权/特征/PIT → T0 漏斗 → 受约束 Agent → 多空�
 
 - 工作日北京时间 16:23 计划启动[收盘采集](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/quotes.yml)，17:07 补采遗漏的收盘数据。新研究结果发布后会自动刷新 GitHub Pages 备份。采集成功后触发[全市场研究任务](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/research.yml)，仅在有新收盘数据时计算。云端任务在内存中处理最多 520 个交易日的行情，只发布精简结果，本机无需建立历史行情库。17:35 再检查一次，已计算的日期自动跳过。
 - [滚动存储](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/releases/tag/finagent-rolling)为行情和研究各保留最多两份文件。新数据通过校验后覆盖较早的一份，保留上一份可用结果。采集或校验失败时仍显示原日期。该规则仅针对滚动文件，随站备用快照、Git 历史和独立的 DeepSeek 存档另行保留。
-- 在[DeepSeek 深度解读](https://finagent-desk.vercel.app/#map)中按代码、名称或拼音首字母查找沪深京 A 股。主动点选后，服务端根据已核验收盘行情生成走势、成交和风险解读。浏览、搜索、刷新不会触发模型。模型只接收匿名数值指标，不参与评分、选股或回测。历史不足时仅解读当日，零成交只说明局限，无有效记录时不生成。AI 可能出错。
-- 同一收盘日的同一只股票优先复用。新收盘日首次生成时清空旧解读，私有缓存最多 256 条，按写入顺序淘汰，停止写入 10 天后自动过期。网页内存最多保留 12 条，关闭页面即释放。全站按北京时间每天最多发起 240 次新请求，每个网络地址每分钟最多 6 次、每天最多 60 次。失败计入额度，缓存命中不计，模型调用不自动重试。限额按请求次数计算，费用取决于实际用量。
+- 在[DeepSeek 深度解读](https://finagent-desk.vercel.app/#map)按代码、名称或拼音首字母检索沪深京 A 股。点选股票才核对资料并按需生成。浏览、搜索、刷新不会请求模型。解读独立于评分、选股和回测，AI 可能出错。
+- 东方财富和新浪财经提供新闻、公告与资金数据，财报指标取自东方财富。新闻取近 90 日、公告取近 180 日，各最多 3 条。页面标明来源、链接、北京时间或原始日期，单独标注收盘后出现的资料。模型接收公开标题、日期、披露指标、资金统计及可用行情指标。标题可能包含公司名称，未读取文章和公告全文。
+- 财报展示最近披露的年内累计营收、归母净利润及同比。主力净流入为行情对应交易日的数据商估算，不能识别交易者。缺少报价时仅分析可核验的公开资料。缺项单独标明，四类资料均不可用时不调用模型。
+- 再次点选时，五分钟内可复用资料。服务实例最多保留 64 份资料，浏览器内存最多保留 12 条解读。私有缓存保存解读及输入摘要，不保存原始新闻列表。相同股票、收盘日与解读依据可复用，下一收盘日首次生成时清空旧解读。私有缓存最多 256 条，按写入顺序淘汰，停止写入 10 天后过期。全站按北京时间每天最多发起 240 次新请求，每个网络地址每分钟最多 6 次、每天最多 60 次。失败计入额度，缓存命中不计，模型调用不自动重试。费用取决于实际用量。
 
 - 模型凭据仅供 `finagent-model` 环境的受保护分支 `finagent-inference` 使用。修改生成逻辑时须单独审核并同步该分支。每日结果写入 `finagent-reports`，由主分支工作流验证后发布。公开页面使用白名单打包，未附带行情历史库或密钥。
 - 网站供研究验证。收费运营和行情再分发需要单独核实授权、合规要求与托管条件。详见 [GitHub Pages 限制](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) 和 [上交所交易规则](https://www.sse.com.cn/lawandrules/sselawsrules2025/trade/universal/c/c_20260424_10816492.shtml)。

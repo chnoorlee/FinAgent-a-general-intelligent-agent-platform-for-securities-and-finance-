@@ -60,7 +60,7 @@ export function report(study,brief){
     ${observations(study).map(([k,v])=>`<h3>${k}</h3><p>${esc(v)}</p>`).join('')}
     <div class="model-jump"><strong>本期相对评分前五</strong>${study.scores.slice(0,5).map(s=>`<button class="link" data-stock="${s.symbol}">${esc(s.name)} · ${fmt(s.score,1)}</button>`).join('')}</div>
     <h3>DeepSeek 个股深度解读</h3>
-    <p>选择沪深京 A 股，按需查看已核验收盘数据的量价表现和风险。<a class="link" href="#map">选择股票 ${icon('arrow',15)}</a></p>
+    <p>结合行情、新闻、公告、财报与资金流向，核对来源和时间。<a class="link" href="#map">选择股票 ${icon('arrow',15)}</a></p>
     ${brief?`<h3>DeepSeek 历史解读 · ${brief.date} · ${Object.keys(brief.stocks).length} 只</h3>
       ${brief.date===study.date?`<p>${esc(brief.summary)}</p><p>${esc(brief.risk)}</p>`:'<p>存档与本期评分日期不同，单独展示。</p>'}
       <a class="link" href="#archive">查看历史解读 ${icon('arrow',15)}</a>`:''}
