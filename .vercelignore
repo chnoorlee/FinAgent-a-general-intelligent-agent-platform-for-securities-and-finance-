@@ -10,6 +10,7 @@
 !tests/*.test.mjs
 !scripts/
 !scripts/check_site.mjs
+!scripts/alpha.mjs
 !scripts/quote_feed.mjs
 !scripts/market_brief.mjs
 .env*

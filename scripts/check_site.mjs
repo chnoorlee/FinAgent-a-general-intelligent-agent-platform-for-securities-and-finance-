@@ -12,7 +12,7 @@ async function verifyDirectory(name, allowed) {
   assert.ok(files.every(f=>f.isFile()),'Expected regular files in '+name)
 }
 await verifyDirectory('site',['index.html','style.css','brand.svg','app.js','ui.js','views.js',
-  'chart.js','market.js','quotes.js','quotes.json','board.js','research.js','brief.js','brief.json'])
+  'chart.js','market.js','quotes.js','quotes.json','board.js','study.js','research.js','brief.js','brief.json'])
 await verifyDirectory('api',['brief.mjs','bars.mjs','market.mjs'])
 assert.ok(validSnapshot(quotes),'Invalid market snapshot')
 assert.ok(validateBrief(brief),'Missing or invalid closing report')

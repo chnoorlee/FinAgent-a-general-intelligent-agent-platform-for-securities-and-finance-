@@ -1,0 +1,82 @@
+// Only the compact, verified cross-section and NAVs leave this runner.
+// Intraday data and unadjusted bars are excluded, never silently substituted.
+import {readFile,writeFile} from 'node:fs/promises'
+import {setTimeout as pause} from 'node:timers/promises'
+import {loadBars} from '../site/market.js'
+import {quoteBoard} from '../site/quotes.js'
+import {trainMarket} from './alpha.mjs'
+import {decodeStudy} from '../site/study.js'
+
+const [file,out,previousDate]=process.argv.slice(2)
+const book=quoteBoard(JSON.parse(await readFile(file,'utf8')))
+const {date}=book
+if(previousDate && date<=previousDate){
+  console.log('Already trained through',previousDate)
+  process.exit(0)
+}
+if(book.from<'15:00:00' || Date.now()-Date.parse(date)>7*86400000)throw Error('Need a recent full close')
+const benchmark=await loadBars('sh000300')
+if(benchmark.partial||benchmark.dates.at(-1)!==date||benchmark.close.length<440)throw Error('CSI 300 calendar unavailable or misaligned')
+const listed=book.rows.filter(s=>s.time)
+const series=new Map()
+const failed=new Set()
+const sources={}
+async function retrieve(s,alternate){
+  try{
+    const r=await loadBars(s.id,alternate)
+    if(r.adjusted===false||r.partial||r.dates.at(-1)>date)return false
+    if(s.price && (r.dates.at(-1)!==date||Math.abs(r.close.at(-1)-s.price)>.0051))return false
+    if(!s.price&&r.dates.at(-1)===date&&r.volume.at(-1)>0)return false
+    const {id,dates,close,volume,source}=r
+    series.set(id,{id,dates,close,volume,source})
+    sources[source]=(sources[source]||0)+1
+    return true
+  }catch{return false}
+}
+async function batch(group,retry=false){
+  let next=0,start=Date.now(),done=0
+  async function worker(){
+    while(next<group.length){
+      const i=next++,s=group[i]
+      const delay=Math.max(0,start-Date.now())
+      start=Math.max(start,Date.now())+(retry?200:72)
+      if(delay)await pause(delay)
+      const alternate=s.exchange==='bj'||(retry?i%2===1:i%2===0)
+      if(!await retrieve(s,alternate))failed.add(s.id)
+      else failed.delete(s.id)
+      if(++done%500===0)console.log(date,done,'of',group.length,'verified series',series.size,'total',sources)
+    }
+  }
+  await Promise.all(Array.from({length:retry?3:8},worker))
+}
+await batch(listed)
+if(failed.size>0&&failed.size<listed.length*.2){
+  await pause(2000)
+  await batch(listed.filter(s=>failed.has(s.id)),true)
+}
+console.log('History',date,series.size,'of',listed.length,sources)
+if(series.size<listed.length*.9)throw Error('Insufficient historical coverage')
+const calendar=benchmark.dates
+const {scores,model,backtest}=trainMarket({
+  calendar,benchmark:benchmark.close,stocks:listed.map(s=>series.get(s.id)).filter(Boolean)
+})
+const points=new Map(scores.map(s=>[s.id,s]))
+const round=n=>Number(n.toFixed(9))
+const rows=listed.map(s=>{
+  const r=series.get(s.id),a=points.get(s.id)
+  const identity=[s.symbol,s.name,s.letters]
+  if(!s.price||!r||!a){
+    const reason=!s.price?'无成交':!r?'复权行情未通过校验':r.dates.length<61?'历史不足 61 日':'近 61 个交易日存在缺口'
+    return [...identity,reason]
+  }
+  return [...identity,r.source,s.price,round(s.change),round(a.score),round(a.m20),round(a.m60),
+    round(a.vol),round(a.dd),round(a.vr),...a.contributions.map(round)]
+})
+const pack={version:1,date,calendar,model,backtest,rows,sources}
+const study=decodeStudy(pack)
+console.log('Validated',date,study.scores.length,'scored',study.missing.length,'excluded',study.backtest.universe,'backtested',model.samples,'training labels')
+console.log('Eligible',Object.fromEntries(['sh','sz','bj'].map(m=>[m,study.scores.filter(s=>s.id.startsWith(m)).length])))
+console.log('Exclusions',Object.fromEntries([...new Set(study.missing.map(s=>s.reason))].map(r=>[r,study.missing.filter(s=>s.reason===r).length])))
+const payload=JSON.stringify(pack)+'\n'
+if(Buffer.byteLength(payload)>2500000)throw Error('Oversized study')
+await writeFile(out,payload,{flag:'wx'})

@@ -1,0 +1,52 @@
+import {ticker,validIdentity} from './quotes.js'
+
+function check(ok,field){
+  if(!ok)throw Error('全市场研究校验未通过 · '+field)
+}
+function tradingDate(d){
+  if(typeof d!=='string'||!/^20\d\d-\d\d-\d\d$/.test(d))return false
+  const day=new Date(d)
+  return !!(day.getUTCDay()%6) && day.toISOString().slice(0,10)===d
+}
+const numeric=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite)
+const copy=s=>typeof s==='string'&&s.length>0&&s.length<=600&&!/[<>&"\u0000-\u001F]/.test(s)
+const validMetrics=(v,days)=>v?.days===days&&['total_return','annual_return','annual_volatility','max_drawdown','sharpe','annual_turnover','win_rate'].every(k=>Number.isFinite(v[k]))
+export function decodeStudy(p,now=Date.now()){
+  const {date,calendar,rows,model:m,backtest:b}=p||{}
+  check(p?.version===1&&tradingDate(date)&&Date.parse(date+'T15:00:00+08:00')<=now,'收盘日期')
+  check(Array.isArray(calendar)&&calendar.length>=440&&calendar.length<=520&&calendar.at(-1)===date&&
+    calendar.every((d,i)=>tradingDate(d)&&(!i||d>calendar[i-1])),'交易日历')
+  check(Array.isArray(rows)&&rows.length>=5000&&rows.length<=12000,'股票目录')
+  check(Array.isArray(m?.features)&&m.features.length===5&&m.features.every(copy)&&copy(m.method)
+    &&Number.isSafeInteger(m.samples)&&m.samples>10000&&calendar.includes(m.trainedThrough),'训练集')
+  const days=b?.dates?.length-1
+  check(Array.isArray(b?.dates)&&days>=100&&days<calendar.length&&b.dates.every((v,i)=>v===calendar.at(i-days-1))
+    &&Number.isSafeInteger(b.universe)&&b.universe>=3000&&b.universe<=rows.length
+    &&b.top_n===20&&b.cost_bps===25&&b.lookback===60&&typeof b.oos_passes_gate==='boolean'
+    &&Array.isArray(b.assumptions)&&b.assumptions.every(copy),'回测设置')
+  for(const line of [b.strategy,b.benchmark])check(numeric(line,days+1)&&line[0]===1&&line.every(v=>v>0),'净值')
+  check(validMetrics(b.full,days)&&validMetrics(b.out_of_sample,days-Math.floor(days*.7))
+    &&Math.abs(b.full.total_return-b.strategy.at(-1)+1)<1e-6,'收益指标')
+  const scores=[],missing=[],byCode=new Map()
+  const counts={sh:0,sz:0,bj:0}
+  for(const row of rows){
+    check(Array.isArray(row)&&validIdentity(row)&&!byCode.has(row[0]),'代码')
+    const [symbol,name,letters,source,price,change,score,m20,m60,vol,dd,vr,...contributions]=row
+    const id=ticker(symbol)
+    const s={id,symbol,name,letters}
+    if(row.length===4){
+      check(['无成交','复权行情未通过校验','历史不足 61 日','近 61 个交易日存在缺口'].includes(source),'缺失原因')
+      missing.push(Object.assign(s,{reason:source}))
+    }else{
+      check(['腾讯财经','东方财富'].includes(source)&&numeric(row.slice(4),13)&&price>0&&change>-1&&
+        score>=0&&score<=100&&m20>-1&&m60>-1&&vol>=0&&dd>=0&&dd<=1&&vr>0,'模型输入')
+      counts[id.slice(0,2)]++
+      scores.push(Object.assign(s,{source,price,change,score,m20,m60,vol,dd,vr,contributions}))
+    }
+    byCode.set(symbol,s)
+  }
+  check(scores.length>=rows.length*.78&&counts.sh>=1550&&counts.sz>=1950&&counts.bj>=140,'跨市场覆盖')
+  scores.sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id))
+  scores.forEach((s,i)=>{s.rank=i&&s.score===scores[i-1].score?scores[i-1].rank:i+1})
+  return {date,calendar,total:rows.length,model:m,backtest:b,byCode,scores,missing,counts}
+}
