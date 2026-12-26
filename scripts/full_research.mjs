@@ -2,7 +2,7 @@
 // Intraday data and unadjusted bars are excluded, never silently substituted.
 import {readFile,writeFile} from 'node:fs/promises'
 import {setTimeout as pause} from 'node:timers/promises'
-import {loadBars} from '../site/market.js'
+import {loadBars,adjustedBars} from '../site/market.js'
 import {quoteBoard} from '../site/quotes.js'
 import {trainMarket} from './alpha.mjs'
 import {decodeStudy} from '../site/study.js'
@@ -18,20 +18,39 @@ if(book.from<'15:00:00' || Date.now()-Date.parse(date)>7*86400000)throw Error('N
 const benchmark=await loadBars('sh000300')
 if(benchmark.partial||benchmark.dates.at(-1)!==date||benchmark.close.length<440)throw Error('CSI 300 calendar unavailable or misaligned')
 const listed=book.rows.filter(s=>s.time)
+const pool=listed.slice().sort((a,b)=>(Number(a.symbol)%1000-Number(b.symbol)%1000)||a.id.localeCompare(b.id))
 const series=new Map()
 const failed=new Set()
 const sources={}
-async function retrieve(s,alternate){
-  try{
-    const r=await loadBars(s.id,alternate)
-    if(r.adjusted===false||r.partial||r.dates.at(-1)>date)return false
-    if(s.price && (r.dates.at(-1)!==date||Math.abs(r.close.at(-1)-s.price)>.0051))return false
-    if(!s.price&&r.dates.at(-1)===date&&r.volume.at(-1)>0)return false
-    const {id,dates,close,volume,source}=r
-    series.set(id,{id,dates,close,volume,source})
-    sources[source]=(sources[source]||0)+1
-    return true
-  }catch{return false}
+const tradingDays=new Map(benchmark.dates.map(d=>[d,d]))
+// Defer unhealthy feeds rather than repeating a failing request for every symbol.
+const health=new Map()
+async function retrieve(s,priority){
+  const providers=priority==='tencent'?['tencent','sina','eastmoney']:['sina','eastmoney','tencent']
+  for(const provider of providers){
+    if(provider==='sina'&&!s.price)continue
+    const status=health.get(provider)||{errors:0,until:0}
+    health.set(provider,status)
+    if(status.until>Date.now())continue
+    try{
+      const r=await adjustedBars(s,provider,date)
+      if(r.adjusted===false||r.partial||r.dates.at(-1)>date)continue
+      if(s.price && (r.dates.at(-1)!==date||Math.abs(r.close.at(-1)-s.price)>.0051))continue
+      if(!s.price&&r.dates.at(-1)===date&&r.volume.at(-1)>0)continue
+      const {id,dates,close,volume,source}=r
+      series.set(id,{id,dates:dates.map(d=>tradingDays.get(d)??d),close,volume,source})
+      sources[source]=(sources[source]||0)+1
+      status.errors=0
+      return true
+    }catch{
+      if(++status.errors>=15){
+        status.until=Date.now()+60000
+        status.errors=0
+        console.warn('Pausing unavailable provider for 60s',provider)
+      }
+    }
+  }
+  return false
 }
 async function batch(group,retry=false){
   let next=0,start=Date.now(),done=0
@@ -39,17 +58,20 @@ async function batch(group,retry=false){
     while(next<group.length){
       const i=next++,s=group[i]
       const delay=Math.max(0,start-Date.now())
-      start=Math.max(start,Date.now())+(retry?200:72)
+      start=Math.max(start,Date.now())+(retry?300:94)
       if(delay)await pause(delay)
-      const alternate=s.exchange==='bj'||(retry?i%2===1:i%2===0)
+      const alternate=s.exchange!=='bj'&&i%3===(retry?1:0)?'tencent':'sina'
       if(!await retrieve(s,alternate))failed.add(s.id)
       else failed.delete(s.id)
-      if(++done%500===0)console.log(date,done,'of',group.length,'verified series',series.size,'total',sources)
+      if(++done%250===0)console.log(date,done,'of',group.length,'verified series',series.size,'total',sources)
     }
   }
   await Promise.all(Array.from({length:retry?3:8},worker))
 }
-await batch(listed)
+await batch(pool.slice(0,80))
+console.log('Preflight',series.size,'of 80',sources)
+if(series.size<60||(sources['新浪财经（复权因子）']||0)+(sources['东方财富']||0)<25)throw Error('Preflight failed, refusing a partial universe')
+await batch(pool.slice(80))
 if(failed.size>0&&failed.size<listed.length*.2){
   await pause(2000)
   await batch(listed.filter(s=>failed.has(s.id)),true)

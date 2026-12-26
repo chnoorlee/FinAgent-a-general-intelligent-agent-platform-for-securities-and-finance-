@@ -25,6 +25,7 @@ const isBenchmark = id => benchmarks.some(item => item.id === id)
 const isStock = id => stockCode.test(id.slice(2)) && ticker(id.slice(2))===id
 export const isSupportedTicker = id => typeof id==='string' && (isBenchmark(id) || isStock(id))
 const exchangeCodes = {sh:'1', sz:'51', bj:'62'}
+const ratioSource='新浪财经（复权因子）'
 const rawSource='新浪财经 / 腾讯财经'
 const canUseRaw = id => isStock(id) && !universe.some(item=>item.id===id)
 
@@ -42,7 +43,7 @@ function decimal(value) {
 function readSeries(id, record) {
   const {source,name:rawName,rows,previous,stamp,price}=record
   const raw=source===rawSource
-  check(record.id===id && (source==='腾讯财经' || source==='东方财富' || (raw && canUseRaw(id))))
+  check(record.id===id && (source==='腾讯财经' || source==='东方财富' || source===ratioSource || (raw && canUseRaw(id))))
   if(source==='腾讯财经' || raw) {
     check(typeof stamp==='string' && /^20\d\d-\d\d-\d\d (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(stamp))
     check(Number.isFinite(price) && price>0)
@@ -61,7 +62,7 @@ function readSeries(id, record) {
     const [open, price, high, low, lots] = row.slice(1,6).map(decimal)
     check(low > 0 && low <= Math.min(price,open) && high >= Math.max(price,open))
     // Tencent STAR bars and Sina report shares. Other bar series use lots.
-    const exact = raw || (source==='腾讯财经'&&id.startsWith('sh688')) ? lots : lots * 100
+    const exact = raw || source===ratioSource || (source==='腾讯财经'&&id.startsWith('sh688')) ? lots : lots * 100
     const shares = Math.round(exact)
     check(shares >= 0 && Number.isSafeInteger(shares) && Math.abs(shares - exact) < 1e-5)
     dates.push(date)
@@ -201,6 +202,47 @@ async function eastmoney(id) {
   const last = rows.at(-1)
   const previous = decimal(last[2]) - decimal(last[9])
   return {id,source:'东方财富',name:data.name,rows,previous}
+}
+
+// Read a data assignment only. Never execute a remote script.
+export function adjustSina(id,daily,text){
+  const assignment=/^\s*var ([a-z]{2}\d{6})qfq\s*=\s*(\{[^\r\n]+\})\s*;?\s*(?:\/\*[\s\S]*\*\/)?\s*$/.exec(text)
+  check(assignment?.[1]===id&&Array.isArray(daily)&&daily.length>=2&&daily.length<=history)
+  const {total,data}=JSON.parse(assignment[2])
+  check(Array.isArray(data)&&data.length===total&&total>0&&total<500)
+  const factors=data.map(({d,f},i)=>{
+    check(typeof d==='string'&&/^\d{4}-\d\d-\d\d$/.test(d)&&(!i||d<data[i-1].d))
+    check(new Date(d).toISOString().slice(0,10)===d)
+    const factor=decimal(f)
+    check(factor>0)
+    return {date:d,factor}
+  })
+  check(factors.at(-1).date==='1900-01-01'&&factors[0].date<=daily.at(-1).day&&factors[0].factor===1)
+  // Each divisor is effective from its own date, inclusive.
+  let index=factors.length-1
+  return daily.map(({day,open,close,high,low,volume})=>{
+    while(index>0&&day>=factors[index-1].date)index--
+    const prices=[open,close,high,low].map(x=>(decimal(x)/factors[index].factor).toFixed(8))
+    return [day,...prices,volume]
+  })
+}
+
+// The batch collector already has a separate dated closing quote for identity checks.
+export async function adjustedBars(s,provider,date){
+  const {id}=s
+  check(isStock(id))
+  if(provider==='tencent')return readSeries(id,await tencent(id))
+  if(provider==='eastmoney')return readSeries(id,await eastmoney(id))
+  check(provider==='sina'&&s.price>0)
+  const [daily,adjustments]=await Promise.all([
+    get('https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+id+'&scale=240&ma=no&datalen='+history,{timeout:4900}),
+    get('https://finance.sina.com.cn/realstock/company/'+id+'/qfq.js',{encoding:'gb18030',timeout:4900})
+  ])
+  const rows=adjustSina(id,daily,adjustments)
+  const last=rows.at(-1)
+  check(last[0]===date&&[s.open,s.price,s.high,s.low].every((x,i)=>Math.abs(Number(last[i+1])-x)<.0051))
+  check(Math.abs(decimal(last[5])/100-s.lots)<=Math.max(1,s.lots*.001))
+  return readSeries(id,{id,source:ratioSource,name:s.name,rows,previous:s.previous})
 }
 
 // Last-resort unadjusted bars for individual charts only. A quote from the

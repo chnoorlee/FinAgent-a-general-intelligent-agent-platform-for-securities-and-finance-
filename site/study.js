@@ -18,15 +18,21 @@ export function decodeStudy(p,now=Date.now()){
     calendar.every((d,i)=>tradingDate(d)&&(!i||d>calendar[i-1])),'交易日历')
   check(Array.isArray(rows)&&rows.length>=5000&&rows.length<=12000,'股票目录')
   check(Array.isArray(m?.features)&&m.features.length===5&&m.features.every(copy)&&copy(m.method)
-    &&Number.isSafeInteger(m.samples)&&m.samples>10000&&calendar.includes(m.trainedThrough),'训练集')
+    &&numeric(m.coefficients,5)&&m.horizon===5&&m.asOf===date&&Number.isFinite(m.ridge)&&m.ridge>0
+    &&Number.isSafeInteger(m.trainingWeeks)&&m.trainingWeeks>=6&&Number.isSafeInteger(m.samples)&&m.samples>10000&&calendar.includes(m.trainedThrough),'训练集')
   const days=b?.dates?.length-1
   check(Array.isArray(b?.dates)&&days>=100&&days<calendar.length&&b.dates.every((v,i)=>v===calendar.at(i-days-1))
     &&Number.isSafeInteger(b.universe)&&b.universe>=3000&&b.universe<=rows.length
     &&b.top_n===20&&b.cost_bps===25&&b.lookback===60&&typeof b.oos_passes_gate==='boolean'
-    &&Array.isArray(b.assumptions)&&b.assumptions.every(copy),'回测设置')
+    &&Array.isArray(b.assumptions)&&b.assumptions.length===4&&b.assumptions.every(copy),'回测设置')
+  check(['rebalances','minEligible','maxEligible','skippedBuys','blockedSells','stalePositions','staleMarks']
+    .every(k=>Number.isSafeInteger(b[k])&&b[k]>=0)&&b.minEligible<=b.maxEligible&&b.maxEligible<=b.universe,'调仓统计')
   for(const line of [b.strategy,b.benchmark])check(numeric(line,days+1)&&line[0]===1&&line.every(v=>v>0),'净值')
   check(validMetrics(b.full,days)&&validMetrics(b.out_of_sample,days-Math.floor(days*.7))
     &&Math.abs(b.full.total_return-b.strategy.at(-1)+1)<1e-6,'收益指标')
+  const oos=b.out_of_sample
+  check(Math.abs(oos.total_return-b.strategy.at(-1)/b.strategy[Math.floor(days*.7)]+1)<1e-6
+    &&b.oos_passes_gate===(oos.days>=120&&oos.sharpe>=.8&&oos.max_drawdown<=.2&&oos.total_return>0),'样本外检验')
   const scores=[],missing=[],byCode=new Map()
   const counts={sh:0,sz:0,bj:0}
   for(const row of rows){
@@ -38,7 +44,7 @@ export function decodeStudy(p,now=Date.now()){
       check(['无成交','复权行情未通过校验','历史不足 61 日','近 61 个交易日存在缺口'].includes(source),'缺失原因')
       missing.push(Object.assign(s,{reason:source}))
     }else{
-      check(['腾讯财经','东方财富'].includes(source)&&numeric(row.slice(4),13)&&price>0&&change>-1&&
+      check(['腾讯财经','东方财富','新浪财经（复权因子）'].includes(source)&&numeric(row.slice(4),13)&&price>0&&change>-1&&
         score>=0&&score<=100&&m20>-1&&m60>-1&&vol>=0&&dd>=0&&dd<=1&&vr>0,'模型输入')
       counts[id.slice(0,2)]++
       scores.push(Object.assign(s,{source,price,change,score,m20,m60,vol,dd,vr,contributions}))
@@ -46,6 +52,15 @@ export function decodeStudy(p,now=Date.now()){
     byCode.set(symbol,s)
   }
   check(scores.length>=rows.length*.78&&counts.sh>=1550&&counts.sz>=1950&&counts.bj>=140,'跨市场覆盖')
+  check(Array.isArray(b.symbols)&&b.symbols.length===b.universe&&b.symbols.every((code,i)=>
+    byCode.has(code)&&(!i||code>b.symbols[i-1])),'回测成分')
+  const eligible=new Set(b.symbols)
+  check(Number.isFinite(b.cash)&&b.cash>=-1e-8&&b.cash<=1+1e-8&&Array.isArray(b.holdings)
+    &&b.holdings.every(h=>typeof h?.id==='string'&&eligible.has(h.id.slice(2))&&ticker(h.id.slice(2))===h.id
+      &&Number.isFinite(h.weight)&&h.weight>0&&typeof h.stale==='boolean')
+    &&new Set(b.holdings.map(s=>s.id)).size===b.holdings.length
+    &&b.holdings.filter(h=>h.stale).length===b.stalePositions
+    &&Math.abs(b.holdings.reduce((sum,h)=>sum+h.weight,b.cash)-1)<1e-6,'回测持仓')
   scores.sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id))
   scores.forEach((s,i)=>{s.rank=i&&s.score===scores[i-1].score?scores[i-1].rank:i+1})
   return {date,calendar,total:rows.length,model:m,backtest:b,byCode,scores,missing,counts}

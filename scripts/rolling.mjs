@@ -15,15 +15,24 @@ function validate(data){
   else if(!validSnapshot(data)||data.rows.some(r=>r.length===12&&r[3]<'15:00:00'))throw Error('Invalid closing quotes')
 }
 const candidates=[]
+let rejected=0
 for(const slot of ['a','b']){
   const name=type+'-'+slot+'.json'
   const asset=assets.find(s=>s.name===name)
   if(!asset)continue
-  if(asset.size>2500000)throw Error('Unexpected release size')
-  const data=JSON.parse(gh('release','download',release,'-p',name,'-O','-'))
-  validate(data)
-  candidates.push({name,data})
+  // Never replace a slot whose age is unknown due to a transport failure.
+  try {
+    if(asset.size>2500000)throw Error('Unexpected release size')
+    const data=JSON.parse(gh('release','download',release,'-p',name,'-O','-'))
+    validate(data)
+    candidates.push({name,data})
+  }catch(error){
+    if(command==='publish' && ('status' in error || error.code))throw error
+    console.warn('Ignoring unreadable publication',name)
+    rejected++
+  }
 }
+if(rejected && !candidates.length)throw Error('No verified slot available')
 const compare=type==='study'?(a,b)=>a.date.localeCompare(b.date):comparePacks
 candidates.sort((a,b)=>compare(b.data,a.data))
 const last=candidates[0]
@@ -39,6 +48,7 @@ if(command==='read'){
   const file=join(dir,'new.json')
   if(!existsSync(file))process.exit(0)
   const raw=readFileSync(file,'utf8')
+  if(Buffer.byteLength(raw)>2500000)throw Error('Oversized publication')
   const data=JSON.parse(raw)
   validate(data)
   if(last&&compare(data,last.data)<=0)throw Error('Not a newer publication')
