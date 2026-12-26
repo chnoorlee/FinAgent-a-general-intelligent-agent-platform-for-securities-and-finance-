@@ -9,7 +9,10 @@ const path='insights-v1.json'
 export const blobStore={
   async read(){
     const {get}=await import('@vercel/blob')
-    const response=await get(path,{access:'private',useCache:false,abortSignal:AbortSignal.timeout(3500)})
+    // Conditional updates need the origin object's strong ETag. A compressed
+    // HTTP representation may carry a different or weak validator.
+    const response=await get(path,{access:'private',useCache:false,
+      headers:{'Accept-Encoding':'identity'},abortSignal:AbortSignal.timeout(3500)})
     if(response===null)return null
     if(response.statusCode!==200||!response.blob.etag||response.blob.size>600000)throw Error('Invalid private cache')
     return {etag:response.blob.etag,state:await new Response(response.stream).json()}
@@ -60,7 +63,12 @@ async function transact(store,date,clock,change){
       await store.write(state,current?.etag)
       return result
     }catch(error){
-      if(attempt===3||Date.now()>until)throw error
+      if(attempt===3||Date.now()>until){
+        const kind=/precondition|etag mismatch/i.test(error?.message)?'conflict':
+          /rate limit|too many requests/i.test(error?.message)?'throttled':
+          /timeout|aborted/i.test(error?.message)?'timeout':'write'
+        throw Object.assign(Error('Private cache unavailable'),{kind})
+      }
       await pause(150*2**attempt+Math.floor(Math.random()*180))
     }
   }

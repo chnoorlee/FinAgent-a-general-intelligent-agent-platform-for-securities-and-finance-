@@ -78,7 +78,12 @@ export function createHandler({snapshot=verifiedClose,store,clock=Date.now,gener
       const {item,cached}=result
       return send(200,{symbol,date,cached,scope:item.scope,model:'deepseek-flash',
         generatedAt:new Date(item.at).toISOString(),note:item.note})
-    }catch{
+    }catch(error){
+      // Bounded operational labels only. Never expose provider messages or headers.
+      if(['conflict','throttled','timeout','write'].includes(error?.kind)){
+        res.setHeader('X-FinAgent-Retry',error.kind)
+        res.setHeader('Retry-After','15')
+      }
       return send(503)
     }
   }
