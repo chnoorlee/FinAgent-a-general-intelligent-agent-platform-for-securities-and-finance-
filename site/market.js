@@ -1,16 +1,16 @@
 // Fixed research coverage, not an exchange index or recommendation list.
 export const universe = [
-  ['sh600519','食品饮料'], ['sz000858','食品饮料'], ['sh600887','食品饮料'],
-  ['sz000001','银行'], ['sh600036','银行'], ['sh601398','银行'],
-  ['sh601318','非银金融'], ['sh600030','非银金融'], ['sh601601','非银金融'],
-  ['sz300750','电力设备'], ['sz300274','电力设备'], ['sh600406','电力设备'],
-  ['sz002594','汽车'], ['sh600104','汽车'], ['sh601633','汽车'],
-  ['sz000333','家用电器'], ['sz000651','家用电器'], ['sh600690','家用电器'],
-  ['sh600276','医药生物'], ['sz300760','医药生物'], ['sz000538','医药生物'],
-  ['sz002475','电子'], ['sh600584','电子'], ['sz000725','电子'],
-  ['sh600900','公用事业'], ['sh600886','公用事业'], ['sh600011','公用事业'],
-  ['sh601899','有色金属'], ['sh600585','建筑材料'], ['sh600028','石油石化']
-].map(([id,industry]) => ({id,industry}))
+  ['sh600519','食品饮料','贵州茅台'], ['sz000858','食品饮料','五粮液'], ['sh600887','食品饮料','伊利股份'],
+  ['sz000001','银行','平安银行'], ['sh600036','银行','招商银行'], ['sh601398','银行','工商银行'],
+  ['sh601318','非银金融','中国平安'], ['sh600030','非银金融','中信证券'], ['sh601601','非银金融','中国太保'],
+  ['sz300750','电力设备','宁德时代'], ['sz300274','电力设备','阳光电源'], ['sh600406','电力设备','国电南瑞'],
+  ['sz002594','汽车','比亚迪'], ['sh600104','汽车','上汽集团'], ['sh601633','汽车','长城汽车'],
+  ['sz000333','家用电器','美的集团'], ['sz000651','家用电器','格力电器'], ['sh600690','家用电器','海尔智家'],
+  ['sh600276','医药生物','恒瑞医药'], ['sz300760','医药生物','迈瑞医疗'], ['sz000538','医药生物','云南白药'],
+  ['sz002475','电子','立讯精密'], ['sh600584','电子','长电科技'], ['sz000725','电子','京东方A'],
+  ['sh600900','公用事业','长江电力'], ['sh600886','公用事业','国投电力'], ['sh600011','公用事业','华能国际'],
+  ['sh601899','有色金属','紫金矿业'], ['sh600585','建筑材料','海螺水泥'], ['sh600028','石油石化','中国石化']
+].map(([id,industry,shortName]) => ({id,industry,shortName}))
 
 export const benchmarks = [
   ['sh000001','上证指数'], ['sz399001','深证成指'], ['sz399006','创业板指'], ['sh000300','沪深300']
@@ -78,13 +78,30 @@ function readSeries(id, source, rawName, rows, previous, stamp) {
   return {id,name,source,dates,close,volume,asOf,partial,change}
 }
 
+const pausedUntil=new Map()
+function cooldown(origin) {
+  let saved=0
+  try {saved=Number(globalThis.sessionStorage?.getItem('finagent.retry.'+origin))||0}
+  catch { /* Storage can be disabled. Maintain an in-memory limit. */ }
+  return Math.max(pausedUntil.get(origin)||0,saved)
+}
 async function json(url) {
+  const origin=new URL(url).origin
+  check(cooldown(origin)<=Date.now())
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 6000)
   try {
     const response = await fetch(url, {
       signal:controller.signal, credentials:'omit', cache:'no-store', redirect:'error', referrerPolicy:'no-referrer'
     })
+    if(response.status===429) {
+      const retry=response.headers.get('Retry-After')
+      const until=retry && /^\d+$/.test(retry) ? Date.now()+Number(retry)*1000 : Date.parse(retry)
+      const deadline=Math.max(cooldown(origin),Date.now()+60000,until||0)
+      pausedUntil.set(origin,deadline)
+      try {globalThis.sessionStorage?.setItem('finagent.retry.'+origin,String(deadline))}
+      catch { /* The in-memory pause is already active. */ }
+    }
     check(response.ok)
     return await response.json()
   } finally {
@@ -168,7 +185,7 @@ export async function loadMarket({progress,queueMs=12000,spacing=0}={}) {
       progress?.(++completed,requests.length)
     }
   }
-  await Promise.all(Array.from({length: 5}, worker))
+  await Promise.all(Array.from({length: spacing ? 3 : 5}, worker))
   return {
     stocks: results.slice(benchmarks.length).filter(Boolean),
     indices: results.slice(0,benchmarks.length).filter(Boolean),

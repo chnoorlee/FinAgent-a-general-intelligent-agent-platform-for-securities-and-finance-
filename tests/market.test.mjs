@@ -174,3 +174,26 @@ test('an expired request budget marks every unrequested quote unavailable',async
   assert.equal(market.stocks.length + market.indices.length,0)
   assert.equal(fetch.mock.callCount(),10)
 })
+test('respect concurrent rate limits and keep the longer pause on reload',async t=>{
+  const calls=[]
+  const now=Date.parse('2026-12-26T01:00:00Z')
+  t.mock.method(Date,'now',()=>now)
+  const store=new Map(), descriptor=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage')
+  Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{
+    getItem:key=>store.get(key),setItem:(key,val)=>store.set(key,val)
+  }})
+  t.after(()=>{
+    if(descriptor)Object.defineProperty(globalThis,'sessionStorage',descriptor)
+    else delete globalThis.sessionStorage
+  })
+  t.mock.method(globalThis,'fetch',async url=>{
+    calls.push(new URL(url).hostname)
+    return new Response(null,{status:429,headers:{'Retry-After':calls.length%2?'120':'30'}})
+  })
+  await Promise.all([assert.rejects(loadBars('sh600519')),assert.rejects(loadBars('sz000001'))])
+  assert.deepEqual([...store.values()],[String(now+120000),String(now+120000)])
+  Date.now.mock.mockImplementation(()=>now+90000)
+  const reloaded=await import('../site/market.js?reload')
+  await assert.rejects(reloaded.loadBars('sz000001'))
+  assert.equal(calls.length,4)
+})

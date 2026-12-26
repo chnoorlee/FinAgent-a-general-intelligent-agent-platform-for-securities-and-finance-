@@ -1,3 +1,4 @@
+import {universe} from './market.js'
 import {matchesBrief, matchesStock} from './brief.js'
 import {icon, fmt, signed, pct, esc, tone} from './ui.js'
 import {spark} from './chart.js'
@@ -48,18 +49,56 @@ export function statusBar(data) {
     ${data.failed.length?`<button class="text-btn" data-action="help">未纳入 ${data.failed.length} 项</button>`:''}
     </div><button class="link" data-action="refresh">刷新行情 ${icon('refresh',15)}</button></div>`
 }
+// Only use the numerical evidence sent to the model. No quote or score is reconstructed.
+export function archivedRows(b,q='',key='code') {
+  const rows=Object.entries(b.stocks).map(([id,text])=>{
+    const entry=universe.find(u=>u.id===id)
+    return {id,text,name:entry?.shortName||id,industry:entry?.industry||'',facts:b.facts[id]}
+  })
+  const query=q.trim().toUpperCase()
+  return rows.filter(r=>[r.name,r.industry,r.id].some(s=>s.toUpperCase().includes(query)))
+    .sort((a,b)=>key==='code' ? a.id.localeCompare(b.id) : b.facts[key]-a.facts[key]||a.id.localeCompare(b.id))
+}
+export function archiveTable(rows) {
+  if(!rows.length)return '<div class="empty">没有匹配的个股解读，请更换代码、名称或行业。</div>'
+  return `<div class="table-wrap" tabindex="0" aria-label="收盘指标与解读，可横向滚动"><table class="archive-table">
+    <thead><tr><th>股票 · 查行情</th><th>AI 解读</th><th>20 日涨跌</th><th>60 日涨跌</th><th>20 日波动率</th><th>250 日最大回撤</th><th>成交量 / 前 20 日均量</th></tr></thead>
+    <tbody>${rows.map(({id,text,name,industry,facts:[m,q,v,d,vol]})=>
+      `<tr><td><button class="name-cell" data-lookup="${esc(id.slice(2))}" aria-label="查询${esc(name)}最新行情">${esc(name)}<small>${esc(id.toUpperCase())} · ${esc(industry)}</small></button></td>
+      <td>${esc(text)}</td><td>${changeText(m/10000)}</td><td>${changeText(q/10000)}</td><td>${pct(v/10000)}</td><td>${pct(d/10000)}</td><td>${fmt(vol/100)} 倍</td></tr>`
+    ).join('')}</tbody></table></div>`
+}
+export function archiveText(b) {
+  return ['# FinAgent 收盘研究存档 · '+b.date,
+    `AI 生成于北京时间 ${stamp(b.generatedAt)} · ${b.model} · 历史指标，未与当前行情同步。仅供研究，不构成投资建议。`,
+    '## 研究池概览',b.summary,'## 风险观察',b.risk,'## 个股解读',
+    ...archivedRows(b).map(({id,name,text,facts:[m,q,v,d,vol]})=>
+      `### ${name} · ${id.toUpperCase()}\n\n${text}\n\n20 日涨跌 ${pct(m/10000,true)}，60 日涨跌 ${pct(q/10000,true)}，20 日波动率 ${pct(v/10000)}，250 日最大回撤 ${pct(d/10000)}，成交量为前 20 日均量的 ${fmt(vol/100)} 倍。`)
+  ].join('\n\n')
+}
+export function archiveHelp() {
+  return '<p>需要至少 24 只股票与有效基准指数的同期日线才能展示研究工作台。行情源暂时无法访问或数据不完整时，可通过搜索单独查询六位代码，也可稍后重试。</p><p>收盘存档记录生成 DeepSeek 解读时使用的指标。涨跌和最大回撤基于前复权收盘价，波动率为最近 20 个交易日收益率的日标准差，成交量与此前 20 日均量比较。页面展示的统计基于这些四舍五入后的指标。</p><p>行情来自腾讯财经或东方财富。AI 仅接收匿名指标，可能出错。历史研究仅供参考，未经授权请勿转载行情。</p>'
+}
 export function archive(b) {
-  return `<article class="card padded report">
-    <h2>DeepSeek 收盘解读 · ${esc(b.date)}</h2>
-    <p>AI 生成于北京时间 ${stamp(b.generatedAt)}。下表为生成解读时使用的历史指标，未与当前行情同步。</p>
-    <h3>研究池概览</h3><p>${esc(b.summary)}</p><h3>风险观察</h3><p>${esc(b.risk)}</p>
-    <h3>个股解读 · ${Object.keys(b.stocks).length} 只</h3>
-    <div class="table-wrap" tabindex="0"><table><thead><tr><th>代码</th><th>20 日涨跌</th><th>60 日涨跌</th><th>20 日波动率</th><th>250 日回撤</th><th>成交量 / 前 20 日均量</th><th>AI 解读</th></tr></thead>
-    <tbody>${Object.entries(b.stocks).map(([id,text])=>{
-      const [m,q,v,d,vol]=b.facts[id]
-      return `<tr><td>${esc(id.toUpperCase())}</td><td>${changeText(m/10000)}</td><td>${changeText(q/10000)}</td><td>${pct(v/10000)}</td><td>${pct(d/10000)}</td><td>${fmt(vol/100)} 倍</td><td>${esc(text)}</td></tr>`
-    }).join('')}</tbody></table></div>
-  </article>`
+  const rows=archivedRows(b)
+  const count=(key,threshold)=>rows.filter(r=>r.facts[key]>threshold).length
+  const breadth=[['近 20 日上涨',count(0,0)],['近 60 日上涨',count(1,0)],['成交高于均量',count(4,100)],['最大回撤超 20%',count(3,2000)]]
+  return `<article class="card padded report archive">
+    <h2>${icon('ai')}DeepSeek 收盘解读 · ${esc(b.date)}</h2>
+    <p class="hint">AI 生成于北京时间 ${stamp(b.generatedAt)}。以下为 ${rows.length} 只股票的历史指标，未与当前行情同步。</p>
+    <div class="metrics">${breadth.map(([label,n])=>`<div><span class="hint">${label}</span><b>${n} <small>/ ${rows.length}</small></b><progress value="${n}" max="${rows.length}" aria-label="${label}"></progress></div>`).join('')}</div>
+    <div class="archive-copy"><div><h3>研究池概览</h3><p>${esc(b.summary)}</p></div><div><h3>风险观察</h3><p>${esc(b.risk)}</p></div></div>
+    <div class="panel-title"><h2>个股解读 <span data-archive-count class="badge">${rows.length}</span></h2>
+      <div class="filters">
+        <label>${icon('search',16)}<input type="search" placeholder="代码、名称或行业" aria-label="筛选收盘解读" data-archive-query></label>
+        <select aria-label="收盘解读排序" data-archive-order>
+          <option value="code">按代码排列</option><option value="0">20 日涨幅从高到低</option><option value="1">60 日涨幅从高到低</option>
+          <option value="2">波动率从高到低</option><option value="3">回撤从高到低</option><option value="4">相对成交量从高到低</option>
+        </select>
+      </div>
+    </div>
+    <div data-archive-table>${archiveTable(rows)}</div>
+    </article>`
 }
 export function modelPanel(data) {
   const b=data.brief, ok=matchesBrief(b,data)

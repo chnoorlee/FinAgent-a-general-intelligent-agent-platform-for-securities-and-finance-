@@ -185,6 +185,16 @@ progress {width:100%;height:10px;accent-color:var(--plot)}
 .report td:first-child {width:auto}
 .report td {height:42px}
 .report .panel-title {margin-bottom:12px}
+.interrupted {padding:8px 14px;border-radius:10px;background:var(--warm)}
+.interrupted strong {color:var(--amber)}
+.archive .metrics small {color:var(--soft);font-size:13px;font-weight:500}
+.archive-copy {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:0 var(--pad)}
+.archive .panel-title {margin:14px 0;flex-wrap:wrap}
+.archive .filters {padding:0}
+.archive table td:first-child {padding-right:12px}
+.archive td:nth-child(2) {min-width:220px;white-space:normal;line-height:1.7}
+.archive .name-cell {color:var(--accent)}
+.archive .name-cell:hover {text-decoration:underline}
 
 /* Overlays and detail views */
 body:has(dialog[open]),body.open {overflow:hidden}

@@ -129,3 +129,17 @@ test('quote metadata and search text stay escaped in rendered HTML',()=>{
     assert.doesNotMatch(html,/<em>/)
   }
 })
+test('archive filters and exports dated evidence without a live quote or a synthetic ranking',()=>{
+  const {brief}=fixture()
+  const rows=view.archivedRows(brief,'银行','0')
+  assert.equal(rows.length,3)
+  assert.ok(rows.every((r,i)=>r.facts===brief.facts[r.id] && (!i||rows[i-1].facts[0]>=r.facts[0])))
+  assert.deepEqual(view.archivedRows(brief,'茅台'),view.archivedRows(brief,'sh600519'))
+  assert.equal(view.archivedRows(brief,'600519')[0].name,'贵州茅台')
+  assert.match(view.archiveTable([]),/没有匹配/)
+  assert.match(view.archiveTable(rows),/data-lookup="000001"/)
+  for(const content of [view.archive(brief),view.archiveText(brief)]){
+    for(const value of [brief.date,brief.summary,brief.risk,'平安银行',brief.stocks.sz000001])assert.ok(content.includes(value))
+    assert.doesNotMatch(content,/最新价|相对评分|undefined|NaN/)
+  }
+})

@@ -128,8 +128,10 @@ function showSearch() {
   const results=$('#results')
   input.oninput=()=>{
     const q=input.value.trim()
+    const archived=!data&&brief?view.archivedRows(brief,q):[]
     const rows=view.matching(data?.stocks||[],q)
-    results.innerHTML=rows.map(s=>`<button data-stock="${s.symbol}"><strong>${esc(s.name)}</strong><span class="code">${s.symbol}</span><span>${esc(s.industry)}</span><b class="${tone(s.change)}">${pct(s.change,true)}</b></button>`).join('')
+    results.innerHTML=archived.map(s=>`<button data-lookup="${s.id.slice(2)}"><strong>${esc(s.name)}</strong><span class="code">${s.id.slice(2)}</span><span>${esc(s.industry)}</span><b>查询行情</b></button>`).join('')
+      || rows.map(s=>`<button data-stock="${s.symbol}"><strong>${esc(s.name)}</strong><span class="code">${s.symbol}</span><span>${esc(s.industry)}</span><b class="${tone(s.change)}">${pct(s.change,true)}</b></button>`).join('')
       || (stockCode.test(q)?`<button data-lookup="${q}">查询 ${q} 日线 ${icon('arrow')}</button>`:'<p>研究池中没有匹配项。</p>')
   }
   input.onkeydown=e=>{
@@ -155,7 +157,7 @@ async function lookup(code) {
   modal(esc(s.name)+' · '+code,`<div class="price"><b>${fmt(s.close.at(-1))}</b>
     <span class="${tone(s.change)}">${pct(s.change,true)}</span></div><div class="plot"></div>
     <p class="hint">${esc(s.source)} · ${esc(s.asOf)} · 前复权日线（元） · 成交 ${fmt(s.volume.at(-1)/10000)} 万股${s.partial?' · 盘中，可能延迟':''}</p>
-    <p>本次未纳入研究池，仅展示行情。</p><button class="link" data-action="search">继续查询 ${icon('search')}</button>`,true)
+    <p>此处仅展示单股行情，不更新本期评分及存档。</p><button class="link" data-action="search">继续查询 ${icon('search')}</button>`,true)
   plot(dialog,{label:'日线价格',dates:s.dates.slice(-251),values:s.close.slice(-251),volumes:s.volume.slice(-251)})
 }
 function indexView(n) {
@@ -200,10 +202,11 @@ const actions={
   refresh:()=>location.reload(),
   menu:()=>menu($('#shade').hidden),
   theme:()=>{const dark=!document.documentElement.classList.contains('dark');theme(dark);save('dark',dark)},
-  download:()=>download(view.reportText(data),'text/markdown','日报.md',data.completed_date),
+  download:()=>data?download(view.reportText(data),'text/markdown','日报.md',data.completed_date)
+    :download(view.archiveText(brief),'text/markdown','收盘研究存档.md',brief.date),
   csv,
   reset:()=>{filters=initialFilters();if(route==='star')filters.pool='star';render()},
-  help:()=>{menu(false);modal('数据与方法',view.help(data))},
+  help:()=>{menu(false);modal('数据与方法',data?view.help(data):view.archiveHelp())},
   close:()=>dialog.close(),
   evidence:()=>modal('计算依据',view.evidence(stock,data)),
   expand:()=>{modal('行情 · '+data.date,view.quotePanel(stock,fav,range,true),true);drawQuote(dialog)}
@@ -236,6 +239,17 @@ function onClick(e) {
   }
   if(d.period){oos=d.period==='oos';render();$(`[data-period="${d.period}"]`).focus({preventScroll:true})}
 }
+function bindWorkspace() {
+  matchMedia('(min-width: 961px)').addEventListener('change',()=>menu(false))
+  document.addEventListener('click',onClick)
+  document.addEventListener('keydown',e=>{
+    if(dialog.open||e.target.matches('input,select'))return
+    if(e.key==='Escape'&&!$('#shade').hidden){menu(false);$('.mobile').focus()}
+    if(e.key==='/'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();menu(false);showSearch()}
+  })
+  dialog.onclose=()=>clearPlots(dialog)
+  dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
+}
 function init() {
   const saved=read('watch-A-v1')
   if(Array.isArray(saved))fav=new Set(saved.filter(id=>universe.some(s=>s.id.slice(2)===id)))
@@ -245,19 +259,11 @@ function init() {
   navigate()
   $('.skip').onclick=e=>{e.preventDefault();main.focus()}
   window.addEventListener('hashchange',navigate)
-  matchMedia('(min-width: 961px)').addEventListener('change',()=>menu(false))
-  document.addEventListener('click',onClick)
   document.addEventListener('input',e=>{
     const key=e.target.dataset.filter
     if(key){filters[key]=e.target.value;updateRows()}
   })
-  document.addEventListener('keydown',e=>{
-    if(dialog.open||e.target.matches('input,select'))return
-    if(e.key==='Escape'&&!$('#shade').hidden){menu(false);$('.mobile').focus()}
-    if(e.key==='/'&&!e.ctrlKey&&!e.metaKey){e.preventDefault();menu(false);showSearch()}
-  })
-  dialog.onclose=()=>clearPlots(dialog)
-  dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
+  bindWorkspace()
 }
 document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=icon(el.dataset.icon))
 theme(read('dark')===true)
@@ -269,13 +275,29 @@ async function getBrief() {
     return validateBrief(brief)?brief:null
   } catch {return null}
 }
+document.addEventListener('input',e=>{
+  if(!e.target.matches('[data-archive-query],[data-archive-order]'))return
+  const base=e.target.closest('.archive')
+  const rows=view.archivedRows(brief,$('[data-archive-query]',base).value,$('[data-archive-order]',base).value)
+  $('[data-archive-count]',base).textContent=rows.length
+  $('[data-archive-table]',base).innerHTML=view.archiveTable(rows)
+})
 function showFailure(brief) {
   const archived=brief?view.archive(brief):''
-  main.innerHTML=`<section class="card padded" role="alert"><h2>行情暂不可用</h2><p>本次未能取得至少 24 只股票和基准指数的完整同期行情，已暂停展示报价、评分与回测。行情源可能繁忙或所在网络无法访问。</p>
-    <button class="link" data-action="refresh">重新获取 ${icon('refresh')}</button></section>${archived}`
-  for (const action of ['search','theme']) $('[data-action="'+action+'"]').disabled=false
-  document.addEventListener('click',onClick)
-  dialog.onclose=()=>clearPlots(dialog)
+  main.innerHTML=`<section class="market-line interrupted" role="alert"><div><strong>行情暂不可用</strong><span>本次未取得足够的同期日线，报价、评分与回测暂停。</span></div>
+    <button class="link" data-action="refresh">重试行情 ${icon('refresh',15)}</button></section>${archived}`
+  if(brief) {
+    $('#title').textContent='收盘研究存档'
+    document.title='收盘研究存档 · FinAgent'
+    $('time').textContent=$('time').dateTime=brief.date
+    $('[data-action="download"]').disabled=false
+    $('[data-archive-table]').id='closing-table'
+  }
+  $('.feed').textContent=brief?'历史指标':'行情中断'
+  $('.side-art').innerHTML=mountains()
+  nav.innerHTML=`<p>研究空间</p><a href="#content" aria-current="page">${icon('report')}${brief?'收盘研究存档':'数据状态'}</a>${brief?'<a href="#closing-table">'+icon('layers')+'个股解读</a>':''}`
+  for(const b of document.querySelectorAll('[data-action]:not([data-action="download"])'))b.disabled=false
+  bindWorkspace()
 }
 const publication=getBrief()
 publication.then(brief=>{
@@ -286,7 +308,7 @@ publication.then(brief=>{
     <small>历史解读由 AI 生成，尚未与本次行情核对。</small></section>`)
 })
 const [market,brief]=await Promise.all([loadMarket({
-  spacing:175,queueMs:18000,
+  spacing:375,queueMs:26000,
   progress:(n,total)=>{
     const progress=$('#loading progress')
     if(!progress)return
