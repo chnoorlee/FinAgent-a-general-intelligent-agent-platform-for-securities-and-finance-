@@ -1,0 +1,16 @@
+import {readdir} from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import {validateBrief} from '../site/brief.js'
+import brief from '../site/brief.json' with {type:'json'}
+
+// Refuse unexpected files or symlinks in either public directory.
+async function verifyDirectory(name, allowed) {
+  const files=await readdir(new URL('../'+name+'/',import.meta.url),{withFileTypes:true})
+  assert.deepEqual(files.map(f=>f.name).sort(),allowed.sort(),'Check public files in '+name)
+  assert.ok(files.every(f=>f.isFile()),'Expected regular files in '+name)
+}
+await verifyDirectory('site',['index.html','style.css','brand.svg','app.js','ui.js','views.js',
+  'chart.js','market.js','research.js','brief.js','brief.json'])
+await verifyDirectory('api',['brief.mjs'])
+assert.ok(validateBrief(brief),'Missing or invalid closing report')
+console.log('Verified static files and closing report for',brief.date)

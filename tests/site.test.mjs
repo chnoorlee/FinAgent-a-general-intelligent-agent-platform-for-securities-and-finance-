@@ -143,3 +143,17 @@ test('archive filters and exports dated evidence without a live quote or a synth
     assert.doesNotMatch(content,/最新价|相对评分|undefined|NaN/)
   }
 })
+test('heatmap reorders closing evidence for each period and links the matching note',()=>{
+  const {brief}=fixture()
+  for(const key of [0,1]) {
+    const rows=view.archivedRows(brief,'',String(key))
+    const html=view.heatmap(brief,key)
+    assert.deepEqual([...html.matchAll(/data-note="([^"]+)"/g)].map(m=>m[1]),rows.map(row=>row.id))
+    assert.ok(html.includes('上涨 '+rows.filter(r=>r.facts[key]>0).length))
+    assert.ok(html.includes('下跌 '+rows.filter(r=>r.facts[key]<0).length))
+    for(const {id,text,facts} of rows) {
+      assert.ok(view.stockNote(brief,id).includes(text))
+      assert.ok(html.includes(pct(facts[key]/10000,true)))
+    }
+  }
+})

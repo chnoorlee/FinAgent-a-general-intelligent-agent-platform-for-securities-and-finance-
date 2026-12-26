@@ -1,0 +1,13 @@
+*
+!vercel.json
+!site/
+!site/*
+!api/
+!api/brief.mjs
+!tests/
+!tests/*.test.mjs
+!scripts/
+!scripts/check_site.mjs
+!scripts/market_brief.mjs
+.env*
+**/.env*

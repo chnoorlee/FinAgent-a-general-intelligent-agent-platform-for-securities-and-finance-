@@ -1,0 +1,49 @@
+#!/bin/sh
+# A failed post-commit check leaves the commit available locally.
+set -eu
+[ "${FINAGENT_SKIP_PUSH:-}" != 1 ] || exit 0
+[ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || exit 0
+git_dir=$(git rev-parse --git-dir)
+for state in rebase-apply rebase-merge sequencer CHERRY_PICK_HEAD REVERT_HEAD; do
+    [ ! -e "$git_dir/$state" ] || exit 0
+done
+
+commit=$(git rev-parse --verify HEAD)
+repo=https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-
+if ! git remote get-url --push --all origin | awk -v repo="$repo" '
+    NR == 1 && ($0 == repo || $0 == repo ".git") { valid = 1 }
+    END { exit !(valid && NR == 1) }
+'; then
+    echo "FinAgent: auto-push skipped. Expected a single HTTPS push URL for $repo." >&2
+    exit 1
+fi
+
+set -- site api tests scripts vercel.json .vercelignore .githooks
+extra=$(git ls-files --others --exclude-standard -- "$@")
+if [ -n "$extra" ] || ! git diff --quiet HEAD -- "$@"; then
+    echo "FinAgent: tests or deployment files have further changes. Auto-push skipped." >&2
+    exit 1
+fi
+# Do not accidentally ship local configuration or data in earlier unpushed commits.
+if ! git merge-base --is-ancestor refs/remotes/origin/main "$commit" ||
+    ! paths=$(git -c core.quotepath=false log -m --format= --name-only "refs/remotes/origin/main..$commit"); then
+    echo "FinAgent: cannot verify the outgoing history. Fetch and review origin/main." >&2
+    exit 1
+fi
+if printf '%s\n' "$paths" | grep -Eiq '(^|/)(\.env(\.[^/]*)?|\.vercel|\.artifacts|[^/]+\.(pem|key|db|sqlite|pfx))(/|$)'; then
+    echo "FinAgent: configuration or data file found. Review and push manually." >&2
+    exit 1
+fi
+if ! (unset DEEPSEEK_API_KEY OPENAI_API_KEY VERCEL_TOKEN GITHUB_TOKEN GH_TOKEN NODE_OPTIONS
+      node --test tests/*.test.mjs && node scripts/check_site.mjs); then
+    echo "FinAgent: tests failed. Commit $commit remains local. Fix the failure before pushing." >&2
+    exit 1
+fi
+
+# Push just the checked commit. Never prompt from a GUI commit or publish tags/submodules.
+export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false GCM_INTERACTIVE=never
+if ! git -c credential.interactive=false -c remote.origin.mirror=false \
+    push --no-follow-tags --recurse-submodules=no origin "$commit:refs/heads/main"; then
+    echo "FinAgent: auto-push failed. Commit $commit remains local. Check authentication and branch status." >&2
+    exit 1
+fi

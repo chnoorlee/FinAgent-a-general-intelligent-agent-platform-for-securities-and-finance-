@@ -1,5 +1,14 @@
 name: FinAgent public browser check
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Published site
+        type: choice
+        default: vercel
+        options:
+          - vercel
+          - pages
 permissions:
   contents: read
 
@@ -17,6 +26,8 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Check the published site in Chrome
+        env:
+          FINAGENT_TARGET: ${{ inputs.target }}
         run: |
           set -euo pipefail
           export NODE_PATH="$RUNNER_TEMP/qa"

@@ -2,7 +2,59 @@
 // Never log response bodies or make model requests.
 const {chromium}=require('playwright-core')
 const assert=require('node:assert/strict')
-const url='https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/'
+const target=process.env.FINAGENT_TARGET||'vercel'
+assert.ok(['vercel','pages'].includes(target),'Unknown public site')
+const url=target==='vercel'
+  ? 'https://finagent-desk.vercel.app/'
+  : 'https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/'
+
+async function openSite(page) {
+  const {validateBrief}=await import('../site/brief.js')
+  const path=target==='vercel'?'/api/brief':'./brief.json'
+  const [response]=await Promise.all([
+    page.waitForResponse(new URL(path,url).href),
+    page.goto(url)
+  ])
+  assert.equal(response.status(),200,'Closing report fetch failed')
+  assert.match(response.headers()['content-type'],/^application\/json\b/i)
+  const brief=await response.json()
+  assert.ok(validateBrief(brief),'Invalid closing report')
+  if(target==='vercel'){
+    assert.equal(response.headers()['x-finagent-date'],brief.date)
+    assert.ok(['github','bundled'].includes(response.headers()['x-finagent-source']))
+  }
+  console.log('Verified closing report:',target,brief.date,response.headers()['x-finagent-source']||'static')
+  return brief
+}
+
+async function checkChart(page) {
+  const plot=page.locator('main .chart-panel .plot')
+  await page.locator('main [data-chart="candle"]').click()
+  assert.match(await plot.getAttribute('aria-valuetext'),/开盘.*最高.*最低.*成交量/)
+  await plot.press('End')
+  const last=Number(await plot.getAttribute('aria-valuenow'))
+  await plot.press('ArrowLeft')
+  assert.equal(Number(await plot.getAttribute('aria-valuenow')),last-1)
+  await page.locator('main [data-chart="line"]').click()
+  assert.doesNotMatch(await plot.getAttribute('aria-valuetext'),/开盘/)
+}
+
+async function checkMap(page,brief) {
+  const archive=page.locator('main .archive')
+  await archive.waitFor()
+  const total=Object.keys(brief.stocks).length
+  assert.equal(await archive.locator('.archive-table tbody tr').count(),total)
+  assert.equal(await archive.locator('[data-note]').count(),total)
+  assert.ok((await archive.locator('.archive-copy').innerText()).includes(brief.summary),'Closing report mismatch')
+  await archive.locator('[data-heat="1"]').click()
+  await archive.locator('[data-heat="1"][aria-pressed="true"]').waitFor()
+  const tile=archive.locator('[data-note]').first()
+  const id=await tile.getAttribute('data-note')
+  await tile.click()
+  assert.ok((await page.locator('dialog[open] .opinion').innerText()).includes(brief.stocks[id]),'Stock note mismatch')
+  await page.keyboard.press('Escape')
+  await page.locator('dialog[open]').waitFor({state:'detached'})
+}
 
 async function check(page) {
   const errors=[]
@@ -12,7 +64,7 @@ async function check(page) {
   page.on('requestfailed',r=>count(new URL(r.url()).hostname+' request failed'))
   page.on('response',r=>count(new URL(r.url()).hostname+' '+r.status()))
   page.setDefaultTimeout(50000)
-  await page.goto(url)
+  const brief=await openSite(page)
   await page.locator('.chart-panel .plot svg,main [role="alert"]').first().waitFor()
   console.log('Browser network results',Object.fromEntries(network))
   if(await page.locator('main [role="alert"]').count()){
@@ -26,9 +78,13 @@ async function check(page) {
   assert.match(date,/^20\d\d-\d\d-\d\d$/)
   assert.ok(indices>=1 && indices<=4)
   const open=async hash=>{
+    if(await page.locator('.mobile').isVisible())await page.locator('.mobile').click()
     await page.locator(`nav a[href="#${hash}"]`).click()
     await page.locator(`nav a[aria-current][href="#${hash}"]`).waitFor({state:'attached'})
   }
+  await checkChart(page)
+  await open('map')
+  await checkMap(page,brief)
   await open('screen')
   const stocks=await page.locator('#rows tbody tr').count()
   assert.ok(stocks>=24 && stocks<=30)
@@ -46,12 +102,14 @@ async function check(page) {
   console.log('Backtest available:',Boolean(backtest),'Matched model observations:',matched)
   if(!matched){
     await page.locator('main [data-action="archive"]').click()
-    assert.ok(await page.locator('dialog .archive-table tbody tr').count()>=24)
-    await page.keyboard.press('Escape')
+    await checkMap(page,brief)
   }
   await open('desk')
   await page.setViewportSize({width:375,height:812})
-  await page.locator('.mobile').click()
+  await checkChart(page)
+  await open('map')
+  await checkMap(page,brief)
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375)
   await open('report')
   await page.locator('main .report').waitFor()
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375)

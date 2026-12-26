@@ -1,5 +1,13 @@
 // Line icons share a 24-unit grid.
 const paths = {
+  panel:'M3 4h18v16H3zM9 4v16m7-11-3 3 3 3',
+  map:'M3 3h8v10H3zM3 17h8v4H3zM15 3h6v5h-6zM15 12h6v9h-6z',
+  wave:'M2 13h4l3-9 5 16 3-10 2 3h3',
+  closeup:'M3 17l6-6 4 4 8-9M15 6h6v6',
+  closedown:'M3 7l6 6 4-4 8 9M15 18h6v-6',
+  trend:'M2 18l6-9 5 4 8-10M2 22h20',
+  clock:'M21.5 12a9.5 9.5 0 1 1-19 0 9.5 9.5 0 1 1 19 0M12 6v6l4 2',
+  scan:'M4 8V4h4m8 0h4v4M4 16v4h4m8 0h4v-4M7 12h10m-5-5v10',
   refresh:'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
   desk: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   screen: 'M3 4h18l-7 8v7l-4 2v-9z',
@@ -34,10 +42,11 @@ export const tone = n => n>0?'rise':n<0?'fall':''
 export const change = values => values.at(-1)/values.at(-2)-1
 export const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 
-export function mountains() {
-  const lines = Array.from({length:32},(_,i) => {
-    const y = 22+i*2.7
-    return `<path d="M-5 ${y+19*Math.sin(i/9)} C54 ${y-76+i*1.9}, 110 ${y+83-i*2.3}, 225 ${y-21+22*Math.cos(i/8)}"/>`
+// Decorative contour lines stay outside the data plots.
+export function ribbon() {
+  const lines=Array.from({length:48},(_,i)=>{
+    const f=i/47
+    return `<path d="M-10 ${102-f*51} C85 ${132-f*131} 120 ${-36+f*236} 246 ${54-f*43}"/>`
   })
-  return `<svg viewBox="0 0 212 124" fill="none" stroke="#478bff" stroke-width=".65">${lines.join('')}</svg>`
+  return `<svg viewBox="0 0 232 148" fill="none" stroke="currentColor" stroke-width=".75" aria-hidden="true">${lines.join('')}</svg>`
 }

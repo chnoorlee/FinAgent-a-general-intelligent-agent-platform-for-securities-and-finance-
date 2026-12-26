@@ -38,7 +38,7 @@ function readSeries(id, source, rawName, rows, previous, stamp) {
   const name = rawName.normalize('NFKC').replace(/\s/g, '')
   check(/^[\p{Script=Han}A-Za-z0-9*][\p{Script=Han}A-Za-z0-9*.-]{0,23}$/u.test(name))
 
-  const dates = [], close = [], volume = []
+  const dates = [], opens = [], highs = [], lows = [], close = [], volume = []
   for (const row of rows) {
     check(Array.isArray(row) && row.length >= 6)
     const date = row[0]
@@ -51,6 +51,9 @@ function readSeries(id, source, rawName, rows, previous, stamp) {
     const shares = Math.round(lots * 100)
     check(shares >= 0 && Number.isSafeInteger(shares) && Math.abs(shares - lots * 100) < 1e-5)
     dates.push(date)
+    opens.push(open)
+    highs.push(high)
+    lows.push(low)
     close.push(price)
     volume.push(shares)
   }
@@ -75,7 +78,7 @@ function readSeries(id, source, rawName, rows, previous, stamp) {
   const partial = stamp ? day === today && (clock < '15:00' || beforeClose) : settling
   const change = close.at(-1) / previous - 1
   check(Number.isFinite(change))
-  return {id,name,source,dates,close,volume,asOf,partial,change}
+  return {id,name,source,dates,opens,highs,lows,close,volume,asOf,partial,change}
 }
 
 const pausedUntil=new Map()

@@ -36,6 +36,7 @@ test('coverage has unique exchange-qualified IDs, shares, dates and source times
   assert.equal(data,other)
   assert.deepEqual(data,{
     id:'sz000001',name:'平安银行',source:'腾讯财经',dates:['2026-12-24','2026-12-25'],
+    opens:[12.10,12.05],highs:[12.15,12.13],lows:[12.01,12.01],
     close:[12.06,12.06],volume:[83789400,80092500],asOf:'2026-12-25 16:15:00',partial:false,change:0
   })
   await loadBars('sz000001')
@@ -50,6 +51,10 @@ test('a stale primary quote or invalid response triggers an independent checked 
   const data = await loadBars('sz000001')
   assert.equal(data.source,'东方财富')
   assert.equal(data.asOf,'2026-12-25')
+  assert.deepEqual(data.opens,[12.10,12.05])
+  assert.deepEqual(data.highs,[12.15,12.13])
+  assert.deepEqual(data.lows,[12.01,12.01])
+  assert.deepEqual(data.close,[12.06,12.06])
   assert.equal(data.volume.at(-1),80092500)
   assert.equal(data.change,0)
   secondary.data.market = 1
@@ -63,7 +68,8 @@ test('invalid identifiers, dates, prices and malformed payloads never produce a 
     await assert.rejects(loadBars(invalid))
   }
   assert.equal(fetch.mock.callCount(),0)
-  for (const [col,invalid] of [[0,'2026-12-24'],[0,'2026-12-28'],[1,''],[2,'13.99'],[3,'NaN'],[4,'-1'],[5,'0']]) {
+  for (const [col,invalid] of [[0,'2026-12-24'],[0,'2026-12-28'],[1,''],[2,'13.99'],
+    [3,'NaN'],[3,'12.05'],[4,'-1'],[4,'12.06'],[5,'0']]) {
     const rows=series()
     rows[1][col]=invalid
     payload.data.sz000001.qfqday = rows
@@ -120,14 +126,15 @@ test('prefer adjusted bars when both exist, preserve a day-only response without
   const primary=firstSource('sz000001')
   const item=primary.data.sz000001
   item.day=series()
-  item.day[0][2]='12.04'
+  item.day[0]=['2026-12-24','12.07','12.04','12.10','11.99','837894']
   useFeed(t,url=>{
     assert.match(url.searchParams.get('param'),/,qfq$/)
     return primary
   })
-  assert.equal((await loadBars('sz000001')).close[0],12.06)
+  const firstBar=s=>[s.dates[0],s.opens[0],s.highs[0],s.lows[0],s.close[0]]
+  assert.deepEqual(firstBar(await loadBars('sz000001')),['2026-12-24',12.10,12.15,12.01,12.06])
   delete item.qfqday
-  assert.equal((await loadBars('sz000001')).close[0],12.04)
+  assert.deepEqual(firstBar(await loadBars('sz000001')),['2026-12-24',12.07,12.10,11.99,12.04])
 })
 
 test('historical halts remain identifiable without treating a suspended stock as current',async t=>{

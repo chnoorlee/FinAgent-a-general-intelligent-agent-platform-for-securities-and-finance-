@@ -1,10 +1,10 @@
 import {universe} from './market.js'
 import {matchesBrief, matchesStock} from './brief.js'
-import {icon, fmt, signed, pct, esc, tone} from './ui.js'
+import {icon, fmt, signed, pct, esc, tone, ribbon} from './ui.js'
 import {spark} from './chart.js'
 
 export const routes = {
-  desk:'投研工作台', screen:'智能选股', star:'我的自选',
+  desk:'投研工作台', map:'收盘全景', screen:'智能选股', star:'我的自选',
   risk:'组合风控', test:'策略回测', report:'研究日报'
 }
 export const star = (s,fav) => `<button class="icon-only star" data-star="${s.symbol}" aria-pressed="${fav.has(s.symbol)}" aria-label="${fav.has(s.symbol)?'移出':'加入'}自选 ${esc(s.name)}">${icon('star')}</button>`
@@ -26,7 +26,7 @@ function assessmentLine(data,stock) {
   const b=data.brief
   return matchesStock(b,data,stock)?esc(b.stocks[stock.id]):unavailable(data)
 }
-const archiveLink='<button class="link" data-action="archive">查看上次发布的收盘研究</button>'
+const archiveLink='<button class="link" data-action="archive">查看收盘存档</button>'
 const coveredStocks=data=>data.stocks.filter(s=>matchesStock(data.brief,data,s))
 function coverageNote(data,count) {
   return count ? `研究池或指标有变化，暂不展示整体解读。本期日报收录了 ${count} 只指标一致的个股解读。` : unavailable(data)
@@ -36,7 +36,7 @@ export function tape(data) {
     ${data.indices.map(({name,values,change:delta},index)=>`<button class="card quote" data-index="${index}">
       <span class="q-title">${esc(name)}${icon('chevron',14)}</span>
       <b>${fmt(values.at(-1))}</b>
-      <span class="delta ${tone(delta)}"><span>${signed(values.at(-1)-values.at(-1)/(1+delta))}</span>${pct(delta,true)}</span>
+      <span class="delta ${tone(delta)}"><strong>${pct(delta,true)}</strong>${signed(values.at(-1)-values.at(-1)/(1+delta))}</span>
       ${spark(values)}
     </button>`).join('')}</section>`
 }
@@ -44,7 +44,7 @@ export function statusBar(data) {
   const gap=Math.floor((Date.now()-Date.parse(data.date+'T15:00:00+08:00'))/86400000)
   const note=gap>=3?'数据可能滞后 · ':data.partial?'盘中日线未收盘 · ':''
   return `<div class="market-line"><div>
-    <span class="source">${note}${[...new Set(data.stocks.map(s=>s.source))].map(esc).join(' / ')} · 前复权</span>
+    <span class="source">${icon('wave',17)}${note}${[...new Set(data.stocks.map(s=>s.source))].map(esc).join(' / ')} · 前复权</span>
     <span>研究池 ${data.stocks.length} 只 · 评分截至 ${data.completed_date}</span>
     ${data.failed.length?`<button class="text-btn" data-action="help">未纳入 ${data.failed.length} 项</button>`:''}
     </div><button class="link" data-action="refresh">刷新行情 ${icon('refresh',15)}</button></div>`
@@ -79,44 +79,100 @@ export function archiveText(b) {
 export function archiveHelp() {
   return '<p>需要至少 24 只股票与有效基准指数的同期日线才能展示研究工作台。行情源暂时无法访问或数据不完整时，可通过搜索单独查询六位代码，也可稍后重试。</p><p>收盘存档记录生成 DeepSeek 解读时使用的指标。涨跌和最大回撤基于前复权收盘价，波动率为最近 20 个交易日收益率的日标准差，成交量与此前 20 日均量比较。页面展示的统计基于这些四舍五入后的指标。</p><p>行情来自腾讯财经或东方财富。AI 仅接收匿名指标，可能出错。历史研究仅供参考，未经授权请勿转载行情。</p>'
 }
+const heatRows=(b,key)=>archivedRows(b,'',String(key))
+
+// Colors convey direction and magnitude of the rounded return, never a rating.
+export function heatmap(b,key=0) {
+  const rows=heatRows(b,key)
+  const up=rows.filter(r=>r.facts[key]>0).length
+  const down=rows.filter(r=>r.facts[key]<0).length
+  const period=key===0?20:60
+  return `<div class="panel-title"><h2>${icon('map')}研究池热力图</h2>
+    <div class="switch" aria-label="热力图区间">${[20,60].map((n,i)=>
+      `<button data-heat="${i}" aria-pressed="${i===key}">${n} 日</button>`).join('')}</div></div>
+    <div class="breadth"><span class="rise">上涨 ${up}</span>
+      <span class="distribution" aria-hidden="true"><i style="width:${up/rows.length*100}%"></i><i style="width:${down/rows.length*100}%"></i></span>
+      <span class="fall">下跌 ${down}</span></div>
+    <div class="tiles">${rows.map(({id,name,facts})=>{
+      const val=facts[key]/10000
+      const strength=Math.round(Math.min(1,Math.abs(val)/.15)*35+9)
+      return `<button class="tile ${tone(val)}" data-note="${id}" style="--heat:${strength}%" title="${esc(name)} · ${id.toUpperCase()} · 查看收盘解读">
+        <span>${esc(name)}</span><b>${pct(val,true)}</b></button>`
+    }).join('')}</div>
+    <div class="heat-foot"><span>${b.date} · 近 ${period} 个交易日涨跌</span><span>平盘 ${rows.length-up-down} 只</span></div>`
+}
+
+export function stockNote(b,id) {
+  const row=archivedRows(b).find(s=>s.id===id)
+  if(!row)return ''
+  const [m,q,v,d,vol]=row.facts
+  return `<p class="subtitle">${esc(row.name)} · ${id.toUpperCase()} · ${esc(row.industry)}</p>
+    <div class="opinion"><strong>${icon('ai')}DeepSeek 解读 · AI 生成</strong><p>${esc(row.text)}</p></div>
+    <section class="evidence"><h3>收盘指标 · ${b.date}</h3>
+      <dl>${[['20 日涨跌',changeText(m/10000)],['60 日涨跌',changeText(q/10000)],['20 日波动率',pct(v/10000)],['250 日最大回撤',pct(d/10000)],['相对成交量',fmt(vol/100)+' 倍']].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+      <p class="hint">历史存档，数据截至 ${b.date} 收盘。</p></section>
+      <button class="soft" data-lookup="${id.slice(2)}">查询个股行情 ${arrow}</button>`
+}
+
 export function archive(b) {
   const rows=archivedRows(b)
   const count=(key,threshold)=>rows.filter(r=>r.facts[key]>threshold).length
-  const breadth=[['近 20 日上涨',count(0,0)],['近 60 日上涨',count(1,0)],['成交高于均量',count(4,100)],['最大回撤超 20%',count(3,2000)]]
-  return `<article class="card padded report archive">
-    <h2>${icon('ai')}DeepSeek 收盘解读 · ${esc(b.date)}</h2>
-    <p class="hint">AI 生成于北京时间 ${stamp(b.generatedAt)}。以下为 ${rows.length} 只股票的历史指标，未与当前行情同步。</p>
-    <div class="metrics">${breadth.map(([label,n])=>`<div><span class="hint">${label}</span><b>${n} <small>/ ${rows.length}</small></b><progress value="${n}" max="${rows.length}" aria-label="${label}"></progress></div>`).join('')}</div>
-    <div class="archive-copy"><div><h3>研究池概览</h3><p>${esc(b.summary)}</p></div><div><h3>风险观察</h3><p>${esc(b.risk)}</p></div></div>
-    <div class="panel-title"><h2>个股解读 <span data-archive-count class="badge">${rows.length}</span></h2>
-      <div class="filters">
-        <label>${icon('search',16)}<input type="search" placeholder="代码、名称或行业" aria-label="筛选收盘解读" data-archive-query></label>
-        <select aria-label="收盘解读排序" data-archive-order>
-          <option value="code">按代码排列</option><option value="0">20 日涨幅从高到低</option><option value="1">60 日涨幅从高到低</option>
-          <option value="2">波动率从高到低</option><option value="3">回撤从高到低</option><option value="4">相对成交量从高到低</option>
-        </select>
-      </div>
+  const breadth=[['近 20 日上涨',count(0,0),'closeup'],['近 60 日上涨',count(1,0),'technical'],['成交高于均量',count(4,100),'fundamental'],['最大回撤超 20%',count(3,2000),'shield']]
+  return `<article class="archive">
+    <div class="tape">${breadth.map(([label,n,symbol])=>`<div class="card kpi">
+      <div>${label}${icon(symbol,17)}</div><b>${n} <small>/ ${rows.length} 只</small></b>
+      <div class="ticks" aria-hidden="true">${rows.map((_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</div>
+    </div>`).join('')}</div>
+    <div class="split closing">
+      <section class="card padded heatmap">${heatmap(b)}</section>
+      <section class="card padded commentary">
+        <div class="panel-title"><h2>${icon('ai',20)}DeepSeek 收盘解读</h2><span class="badge">AI 生成</span></div>
+        <div class="artwork">${ribbon()}</div>
+        <div class="archive-copy"><h3>研究池概览</h3><p>${esc(b.summary)}</p>
+          <h3>风险观察</h3><p>${esc(b.risk)}</p></div>
+        <small>历史指标 · ${b.date} 收盘<br>生成于北京时间 ${stamp(b.generatedAt)}</small>
+      </section>
     </div>
-    <div data-archive-table>${archiveTable(rows)}</div>
+    <section class="card listing">
+      <div class="panel-title"><h2>${icon('layers')}个股解读 <span data-archive-count class="badge">${rows.length}</span></h2>
+        <div class="filters">
+          <label>${icon('search',16)}<input type="search" placeholder="代码、名称或行业" aria-label="筛选收盘解读" data-archive-query></label>
+          <select aria-label="收盘解读排序" data-archive-order>
+            <option value="code">按代码排列</option><option value="0">20 日涨幅从高到低</option><option value="1">60 日涨幅从高到低</option>
+            <option value="2">波动率从高到低</option><option value="3">回撤从高到低</option><option value="4">相对成交量从高到低</option>
+          </select>
+        </div>
+      </div>
+      <div data-archive-table>${archiveTable(rows)}</div>
+    </section>
     </article>`
 }
 export function modelPanel(data) {
   const b=data.brief, ok=matchesBrief(b,data)
-  return `<section class="card insight">${sectionTitle(icon('ai')+'DeepSeek 收盘解读', panelLink('report','完整日报'))}
-    <p>${ok?esc(b.summary):coverageNote(data,coveredStocks(data).length)}</p>
-    ${ok?`<small>AI 生成 · ${b.date} 收盘数据 · ${b.model} · 北京时间 ${stamp(b.generatedAt)}</small>`:b?archiveLink:''}
+  const count=coveredStocks(data).length
+  return `<section class="card insight"><div class="digest-icon">${icon('ai',22)}</div><div>
+    <h2>DeepSeek 收盘解读 ${count?`<span class="badge">${count} 只已核对</span>`:''}</h2>
+    <p>${ok?esc(b.summary):coverageNote(data,count)}</p>
+    ${ok?`<small>AI 生成 · ${b.date} 收盘数据 · ${b.model} · 北京时间 ${stamp(b.generatedAt)}</small>`:''}
+    </div><div class="insight-actions">${!ok&&b?archiveLink:''}${panelLink('report','完整日报')}</div>
   </section>`
 }
 
 export const periods = {20:'1个月',60:'3个月',120:'6个月',250:'1年'}
 export const periodOptions = range => `<div class="switch" aria-label="走势区间">${Object.entries(periods).map(([v,t])=>`<button data-range="${v}" aria-pressed="${Number(v)===range}" title="${v} 个交易日">${t}</button>`).join('')}</div>`
-export function quotePanel(s, fav, range, expanded=false) {
+export function quotePanel(s,fav,range,expanded=false,candles=false) {
   const close=s.close.at(-1), delta=s.change
   return `<section class="card chart-panel">
     <div class="stock-top">
       <button class="stock-name" data-action="search">${esc(s.name)}${icon('down',17)}</button>
-      <span class="code">${s.symbol}</span><span class="badge">${esc(s.industry||'沪深 A 股')}</span>${s.industry?star(s,fav):''}
-      ${expanded?'':`<button class="icon-only" data-action="expand" aria-label="放大行情图">${icon('expand',17)}</button>`}
+      <span class="code">${s.id.slice(0,2).toUpperCase()} ${s.symbol}</span><span class="badge">${esc(s.industry||'沪深 A 股')}</span>${s.industry?star(s,fav):''}
+      <div class="chart-tools">
+        <div class="switch chart-type" aria-label="图表类型">
+          <button data-chart="line" aria-label="价格走势" title="价格走势" aria-pressed="${!candles}">${icon('trend',16)}</button>
+          <button data-chart="candle" aria-label="日 K 线" title="日 K 线" aria-pressed="${candles}">${icon('market',17)}</button>
+        </div>
+        ${expanded?'':`<button class="icon-only" data-action="expand" aria-label="放大行情图">${icon('expand',17)}</button>`}
+      </div>
     </div>
     <div class="price-row">
       <div class="price"><b>${fmt(close)}</b><span class="${tone(delta)}">${signed(close-close/(1+delta))} &nbsp;${pct(delta,true)}</span></div>
@@ -132,26 +188,30 @@ export function quotePanel(s, fav, range, expanded=false) {
     <small class="basis">${esc(s.source)} · ${esc(s.asOf)} · ${s.partial?'盘中，区间统计包含最新价，可能延迟':'前复权日线'} · 元</small>
   </section>`
 }
+function dial(score) {
+  const ticks=Array.from({length:51},(_,i)=>{
+    const color=i<=score/2?'var(--plot)':'var(--track)'
+    return `<path d="M60 4v${i%5?7:10}" transform="rotate(${-130+i*5.2} 60 60)" stroke="${color}" stroke-width="2.6"/>`
+  })
+  return `<div class="dial"><svg viewBox="0 0 120 101" fill="none" aria-hidden="true">${ticks.join('')}
+    <circle cx="60" cy="60" r="40" stroke="var(--track)" stroke-width="1.5" pathLength="360" stroke-dasharray="260 360" transform="rotate(140 60 60)"/>
+    <circle cx="60" cy="20" r="3" transform="rotate(${-130+score*2.6} 60 60)" fill="var(--plot)"/>
+    </svg><b>${fmt(score,1)}</b><small>相对评分</small></div>`
+}
 export function assessment(s,data) {
-  const score=s.final_score*100
+  const rank=1+data.stocks.filter(r=>r.final_score>s.final_score).length
   return `<section class="card assessment">
-    ${sectionTitle(icon('ai',21)+'量价研究','<button class="plain-icon" data-action="help" aria-label="评分说明">'+icon('info',16)+'</button>')}
+    ${sectionTitle(icon('scan',20)+'量价研究','<button class="plain-icon" data-action="help" aria-label="评分说明">'+icon('info',16)+'</button>')}
     <div class="grade">
-      <div class="ring">
-        <svg viewBox="0 0 100 100" aria-hidden="true">
-          <defs><linearGradient id="accent" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#44bcfd"/><stop offset="1" stop-color="#3455ed"/></linearGradient></defs>
-          <circle cx="50" cy="50" r="44" stroke="var(--track)"/>
-          <circle cx="50" cy="50" r="44" stroke="url(#accent)" pathLength="100" stroke-dasharray="${score} 100" transform="rotate(-90 50 50)"/>
-        </svg><b>${fmt(score,1)}</b><small>相对评分</small>
-      </div>
-      <div><h3>${tag(s)} 量价分档</h3><p>${s.weight?'研究权重 '+pct(s.weight):'未纳入研究组合'}</p></div>
+      ${dial(s.final_score*100)}
+      <div><h3>${tag(s)} 量价分档</h3><p>研究池排名 <b>${rank} / ${data.stocks.length}</b></p><p>${s.weight?'研究权重 <b>'+pct(s.weight)+'</b>':'未纳入研究组合'}</p></div>
     </div>
     <div class="signals">${[
-      ['technical','20 日动量',s.mom_20d],['market','60 日动量',s.mom_60d],['risk','20 日波动率',s.vol_20d]
-    ].map(([key,label,n])=>`<button data-action="evidence"><span class="box">${icon(key,17)}</span>
-      <strong>${label}</strong><b class="${key==='risk'?'':tone(n)}">${pct(n,key!=='risk')}</b>${icon('chevron',15)}
+      ['technical','20 日动量',s.mom_20d],['market','60 日动量',s.mom_60d],['wave','20 日波动率',s.vol_20d]
+    ].map(([key,label,n])=>`<button data-action="evidence"><span class="box">${icon(key,16)}</span>
+      <span>${label}</span><b class="${key==='wave'?'':tone(n)}">${pct(n,key!=='wave')}</b>${icon('chevron',15)}
     </button>`).join('')}</div>
-    <div class="opinion"><strong>${icon('ai',15)} DeepSeek · AI 解读</strong><p>${assessmentLine(data,s)}</p></div>
+    <div class="opinion"><strong>${icon('ai',16)} DeepSeek · AI 解读</strong><p>${assessmentLine(data,s)}</p></div>
     <button class="soft" data-action="evidence">查看计算依据 ${arrow}</button>
   </section>`
 }
