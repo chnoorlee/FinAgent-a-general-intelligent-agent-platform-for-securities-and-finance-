@@ -8,7 +8,7 @@
 
 [finagent-desk.vercel.app](https://finagent-desk.vercel.app/)
 
-[全市场行情](https://finagent-desk.vercel.app/#market) · [AI 深度评分](https://finagent-desk.vercel.app/#desk) · [智能选股](https://finagent-desk.vercel.app/#screen) · [组合风险](https://finagent-desk.vercel.app/#risk) · [策略回测](https://finagent-desk.vercel.app/#test) · [研究日报](https://finagent-desk.vercel.app/#report) · [DeepSeek 精选解读](https://finagent-desk.vercel.app/#map) · [GitHub Pages 备用站](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)
+[全市场行情](https://finagent-desk.vercel.app/#market) · [AI 深度评分](https://finagent-desk.vercel.app/#desk) · [智能选股](https://finagent-desk.vercel.app/#screen) · [组合风险](https://finagent-desk.vercel.app/#risk) · [策略回测](https://finagent-desk.vercel.app/#test) · [研究日报](https://finagent-desk.vercel.app/#report) · [DeepSeek 深度解读](https://finagent-desk.vercel.app/#map) · [GitHub Pages 备用站](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)
 
 <a href="https://finagent-desk.vercel.app/"><img src="docs/finagent-preview.jpg" width="100%" alt="FinAgent 投研工作台，展示 2026 年 12 月 25 日收盘行情及 DeepSeek 解读。点击打开主站。"></a>
 
@@ -114,17 +114,18 @@ pyfinopen → 前复权/特征/PIT → T0 漏斗 → 受约束 Agent → 多空�
 
 - 工作日北京时间 16:23 计划启动[收盘采集](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/quotes.yml)，17:07 补采遗漏的收盘数据。新研究结果发布后会自动刷新 GitHub Pages 备份。采集成功后触发[全市场研究任务](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/research.yml)，仅在有新收盘数据时计算。云端任务在内存中处理最多 520 个交易日的行情，只发布精简结果，本机无需建立历史行情库。17:35 再检查一次，已计算的日期自动跳过。
 - [滚动存储](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/releases/tag/finagent-rolling)为行情和研究各保留最多两份文件。新数据通过校验后覆盖较早的一份，保留上一份可用结果。采集或校验失败时仍显示原日期。该规则仅针对滚动文件，随站备用快照、Git 历史和独立的 DeepSeek 存档另行保留。
-- [DeepSeek 精选解读](https://finagent-desk.vercel.app/#map)单独覆盖最多 30 只股票，不参与全市场评分、选股或回测。工作日北京时间 16:37 计划运行[解读任务](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/brief.yml)。DeepSeek Flash 仅读取匿名量价指标，每个新交易日最多尝试两次，按 API 实际用量计费。可对照当日输入指标核查解读，AI 可能出错。
+- 在[DeepSeek 深度解读](https://finagent-desk.vercel.app/#map)中按代码、名称或拼音首字母查找沪深京 A 股。主动点选后，服务端根据已核验收盘行情生成走势、成交和风险解读。浏览、搜索、刷新不会触发模型。模型只接收匿名数值指标，不参与评分、选股或回测。历史不足时仅解读当日，零成交只说明局限，无有效记录时不生成。AI 可能出错。
+- 同一收盘日的同一只股票优先复用。新收盘日首次生成时清空旧解读，私有缓存最多 256 条，按写入顺序淘汰，停止写入 10 天后自动过期。网页内存最多保留 12 条，关闭页面即释放。全站按北京时间每天最多发起 240 次新请求，每个网络地址每分钟最多 6 次、每天最多 60 次。失败计入额度，缓存命中不计，模型调用不自动重试。限额按请求次数计算，费用取决于实际用量。
 
 - 模型凭据仅供 `finagent-model` 环境的受保护分支 `finagent-inference` 使用。修改生成逻辑时须单独审核并同步该分支。每日结果写入 `finagent-reports`，由主分支工作流验证后发布。公开页面使用白名单打包，未附带行情历史库或密钥。
 - 网站供研究验证。收费运营和行情再分发需要单独核实授权、合规要求与托管条件。详见 [GitHub Pages 限制](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) 和 [上交所交易规则](https://www.sse.com.cn/lawandrules/sselawsrules2025/trade/universal/c/c_20260424_10816492.shtml)。
 
 #### 发布和更新
 
-- [Vercel 主站](https://finagent-desk.vercel.app/)提供[行情](https://finagent-desk.vercel.app/api/market)、[评分和回测](https://finagent-desk.vercel.app/api/study)及[DeepSeek 解读](https://finagent-desk.vercel.app/api/brief)接口。GitHub Pages 构建时同步当时可用的最新已验证结果。
+- [Vercel 主站](https://finagent-desk.vercel.app/)提供[行情](https://finagent-desk.vercel.app/api/market)、[评分和回测](https://finagent-desk.vercel.app/api/study)及[个股解读](https://finagent-desk.vercel.app/#map)。GitHub Pages 与主站共用按需解读接口和缓存。
 - 这份本机仓库已设置 `git config --local core.hooksPath .githooks`。其他克隆可在检查已有钩子后用同一命令启用。正常提交到 `main` 时，提交后钩子执行网站测试、发布目录和远端检查，通过后自动推送该提交。它不会暂存文件。设置 `FINAGENT_SKIP_PUSH=1` 可跳过一次。若检查或网络失败，提交保留在本机，修复后可再次提交，或核查待推历史后手动推送。
 - GitHub 的 `main` 更新会触发 Vercel 生产构建。构建重新运行 Node 测试并核对发布文件清单，成功后才切换主站。GitHub Actions 独立验证 Python 和网站并更新备用站。在 [浏览器检查](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/pages-check.yml) 中选择 `vercel` 或 `pages` 可验证真实行情、日报和移动端。
-- Vercel 接口从固定报告分支读取收盘解读，校验格式、日期和股票范围，缓存 5 分钟。获取失败时可回退至带日期的随站存档。DeepSeek 定时任务与密钥保留在受保护的 GitHub 环境中。Vercel 不对外提供券商、实盘审批、下单或本机数据库访问。
+- 仅 Vercel 生产环境的 `POST /api/insight` 使用 `DEEPSEEK_API_KEY` 和私有 Blob 的 `BLOB_READ_WRITE_TOKEN`。接口只接收股票代码和收盘日期，不接受自定义提示词。应用用每日变化的网络地址摘要限流，私有缓存不可用时暂停生成。原有批量解读已取消定时运行，[旧报告](https://finagent-desk.vercel.app/#archive)标明历史日期。网站不提供券商、审批、下单或本机数据库访问。
 - 目前使用 Vercel Hobby，仅限个人或非商业用途。参见 [Vercel 服务条款](https://vercel.com/legal/terms)。
 
 运行 `python -m http.server 8000 --bind 127.0.0.1 --directory site` 即可[本地预览](http://127.0.0.1:8000/)。使用 Node 24 运行 `node --test tests/*.test.mjs` 验证网站。离线测试中的行情夹具不会进入发布目录。

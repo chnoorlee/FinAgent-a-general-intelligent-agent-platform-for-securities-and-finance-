@@ -6,6 +6,7 @@ import {loadBars,benchmarks} from './market.js'
 import {decodeStudy} from './study.js'
 import {mountLab,labCSV} from './lab.js'
 import * as desk from './desk.js'
+import {insightPanel,requestInsight} from './insight.js'
 import {validateBrief} from './brief.js'
 import * as view from './views.js'
 
@@ -56,20 +57,20 @@ function drawQuote(base) {
     ...(candles?{opens:stock.opens.slice(-range-1),highs:stock.highs.slice(-range-1),lows:stock.lows.slice(-range-1)}:{})})
 }
 const availableStars=()=>fav.size
-const isBoard=()=>route==='market'||route==='star'
+const isBoard=()=>route==='market'||route==='star'||route==='map'
 let indexCheckedAt=0,checkedAt=0,checkedAgainst
 let reportsDone=false,boardUnavailable=false,studyFailed=false,fromBackup=false
-let pack,book,origin,boardState=board.boardFilters()
+let pack,book,closeBook,publishedDate,origin,boardState=board.boardFilters()
 const saved=read('watch-A-v1')
 if(Array.isArray(saved))fav=new Set(saved.filter(id=>typeof id==='string'&&stockCode.test(id)))
 function setStatus() {
   document.title=view.routes[route]+' · FinAgent'
   $('#title').textContent=view.routes[route]
-  const archived=route==='map',whole=isBoard()
+  const archived=route==='archive',whole=isBoard()
   const current=whole?book:archived?brief:study
   $('time').textContent=$('time').dateTime=current?.date||''
   const stale=study&&(study.date<book?.date||Date.now()-Date.parse(study.date+'T15:00:00+08:00')>72*3600000)
-  $('.feed').textContent=whole?(book?'行情快照':'行情核对中'):archived?'精选存档':!study?(studyFailed?'研究暂缺':'核对中'):
+  $('.feed').textContent=whole?(book?'行情快照':'行情核对中'):archived?'历史存档':!study?(studyFailed?'研究暂缺':'核对中'):
     (fromBackup?'备用快照 · ':stale?'可能滞后 · ':'')+'收盘评分 '+study.scores.length+' 只'
   const olderDirectory=!whole&&!archived&&study&&study.directoryDate<study.date
   if(olderDirectory)$('.feed').textContent+=' · 目录 '+study.directoryDate
@@ -86,11 +87,11 @@ function showArchive(){
     return
   }
   main.innerHTML=`<div class="market-line"><div><span class="source">${icon('ai',17)} DeepSeek · ${brief.date} 收盘</span>
-    <span>精选 ${Object.keys(brief.stocks).length} 只 · 解读独立于全市场评分</span></div>
-    <a href="#screen" class="link">全市场智能选股 ${icon('arrow',15)}</a></div>`+view.archive(brief)
+    <span>历史存档 · 当期研究池 ${Object.keys(brief.stocks).length} 只</span></div>
+    <a href="#map" class="link">全市场深度解读 ${icon('arrow',15)}</a></div>`+view.archive(brief)
 }
 function drawNav() {
-  nav.innerHTML=Object.entries(view.routes).map(([key,label])=>{
+  nav.innerHTML=Object.entries(view.routes).filter(([key])=>key!=='archive').map(([key,label])=>{
     const dest=`href="#${key}"`
     const count=key==='star'?`<span id="fav-count">${availableStars()||''}</span>`:''
     return `<a ${dest} title="${label}" aria-label="${label}" ${key===route?'aria-current="page"':''}>${icon(key,18)}<span>${label}</span>${count}</a>`
@@ -132,7 +133,7 @@ function research(){
     studyTask=null
     checkedAt=Date.now()
     checkedAgainst=book?.date
-    if(!isBoard()&&route!=='map')setStatus()
+    if(!isBoard()&&route!=='archive')setStatus()
   })
 }
 function showQuote(){
@@ -141,7 +142,20 @@ function showQuote(){
   base.innerHTML=view.quotePanel(stock,fav,range,false,candles,averages)
   drawQuote(base)
 }
-async function renderDesk(id,revision){
+// The live board may already show a later, still-open session. Only pass a
+// completed date. The endpoint independently verifies the same stock and close.
+function stockInsight(code,compact=false){
+  const date=publishedDate&&(!study||publishedDate>=study.date)?publishedDate:study?.date
+  if(date&&date!==closeBook?.date){
+    return insightPanel(study?.byCode.get(code)||book?.byCode.get(code),date,compact)
+  }
+  if(closeBook&&(!study||closeBook.date>=study.date)){
+    const row=closeBook.byCode.get(code)
+    return insightPanel(row?.time?row:null,closeBook.date,compact)
+  }
+  return insightPanel(study?.byCode.get(code),study?.date,compact)
+}
+async function renderDesk(id,revision,requested){
   const code=selected=id||selected||study.scores[0].symbol
   stock=null
   const item=study.byCode.get(code)
@@ -151,9 +165,11 @@ async function renderDesk(id,revision){
     <div id="desk-indices"></div>
     <div class="split overview"><div id="desk-chart"><section class="card padded"><p role="status">正在核对 ${code} 的日线…</p></section></div>
       ${desk.assessment(study,code)}</div>
+    ${stockInsight(code)}
     <div class="model-jump"><div><strong>滚动训练 · ${study.model.trainingWeeks} 周</strong>
       已兑现收益截至 ${study.model.trainedThrough} · ${fmt(study.model.samples,0)} 条训练记录</div>
       <a class="link" href="#test">${study.backtest.oos_passes_gate?'查看样本外验证':'策略未通过样本外验证'} ${icon('arrow',16)}</a></div>`
+  if(requested===code)requestInsight($('[data-insight-panel]',main),api)
   if(Date.now()-indexCheckedAt>180000){
     indicesTask=null
     indexCheckedAt=Date.now()
@@ -175,7 +191,7 @@ async function renderDesk(id,revision){
   let bars
   try{bars=await loadBars(ticker(code))}catch{
     if(revision===generation)$('#desk-chart').innerHTML=`<section class="card padded"><p role="alert">${code} 日线暂不可用。收盘评分独立更新。</p>
-      <button class="soft" data-stock="${code}">重试日线</button></section>`
+      <button class="soft" data-stock="${code}" data-retry>重试日线</button></section>`
     return
   }
   if(revision!==generation)return
@@ -188,7 +204,7 @@ async function renderDesk(id,revision){
   stock={...bars,sessionMA:sessionAverages(bars,calendar),symbol:code,industry:book?.byCode.get(code)?.board||'沪深京 A 股'}
   showQuote()
 }
-async function navigate() {
+async function navigate(requested) {
   const revision=++generation
   const [page,id]=location.hash.slice(1).split('/')
   route=Object.hasOwn(view.routes,page)?page:'market'
@@ -205,7 +221,7 @@ async function navigate() {
     main.replaceChildren()
     return renderBoard()
   }
-  if(route==='map')return showArchive()
+  if(route==='archive')return showArchive()
   if(needsResearch()){
     main.innerHTML=loading
     $('#loading [role="status"]').textContent='核对沪深京收盘评分与历史回测…'
@@ -223,15 +239,19 @@ async function navigate() {
       updateLink()
       toast('无效研究代码')
     }
-    return renderDesk(stockCode.test(id)?id:null,revision)
+    return renderDesk(stockCode.test(id)?id:null,revision,requested)
   }
   if(route==='report')main.innerHTML=desk.report(study,brief)
   else cleanup=mountLab(main,route,study,fav,book)
 }
-function showStock(symbol) {
+function showStock(symbol,analyze) {
+  if(!stockCode.test(symbol))return
   if(dialog.open) dialog.close()
-  if(location.hash==='#desk/'+symbol)navigate()
-  else location.hash='desk/'+symbol
+  if(location.hash!=='#desk/'+symbol){
+    history.pushState(null,'','#desk/'+symbol)
+    if(pages)updateLink()
+  }
+  navigate(analyze?symbol:undefined)
 }
 function menu(open) {
   document.body.classList.toggle('open',open)
@@ -266,23 +286,26 @@ function showSearch() {
   input.oninput()
   input.focus()
 }
-async function lookup(code) {
+async function lookup(code,analyze) {
   if(!stockCode.test(code))return
   const item=book?.byCode.get(code)
   const title=item?esc(item.name)+' · '+code:'行情查询 · '+code
   const info=item?board.detail(book,item,fav):''
-  modal(title,info+`<div id="lookup-model" role="status">读取全市场评分…</div><div id="pending" role="status">正在读取日线…</div>`,true)
+  const early=publishedDate&&(item||study?.byCode.has(code))?stockInsight(code,true):''
+  modal(title,info+`<div id="lookup-model" role="status">读取全市场评分…</div>${early}<div id="pending" role="status">正在读取日线…</div>`,true)
   const model=$('#lookup-model')
+  if(early&&analyze)requestInsight($('[data-insight-panel]',dialog),api)
   const current=isBoard()||!study?research():Promise.resolve(study)
   current.then(result=>{
     if(!model.isConnected||!dialog.open)return
-    model.innerHTML=result?desk.summary(result,code):'<p class="hint">暂无通过校验的评分</p>'
+    model.innerHTML=(result?desk.summary(result,code):'<p class="hint">暂无通过校验的评分</p>')+(early?'':stockInsight(code,true))
+    if(!early&&analyze)requestInsight($('[data-insight-panel]',model),api)
   })
   const pending=$('#pending')
   let s
   try {s=await loadBars(ticker(code))}
   catch {
-    if(pending.isConnected&&dialog.open)pending.innerHTML=`日线暂不可用。<button class="link" data-lookup="${code}">重新获取</button>`
+    if(pending.isConnected&&dialog.open)pending.innerHTML=`日线暂不可用。<button class="link" data-lookup="${code}" data-retry>重新获取</button>`
     return
   }
   if(!pending.isConnected||!dialog.open)return
@@ -323,7 +346,7 @@ function download(content,type,filename,date=study.date) {
 }
 function downloadResearch(){
   if(isBoard())return boardCsv()
-  if(route==='map')return download(view.archiveText(brief),'text/markdown','收盘研究存档.md',brief.date)
+  if(route==='archive')return download(view.archiveText(brief),'text/markdown','收盘研究存档.md',brief.date)
   if(['screen','test','risk'].includes(route)){
     const csv=labCSV(main,study,route)
     return csv?download(csv,'text/csv',view.routes[route]+'.csv'):toast('没有可导出的数据')
@@ -331,7 +354,7 @@ function downloadResearch(){
   download(desk.reportText(study,brief),'text/markdown','日报.md')
 }
 const actions={
-  archive:()=>{location.hash='map'},
+  archive:()=>{location.hash='archive'},
   averages:()=>{
     averages=!averages
     save('averages',averages)
@@ -352,7 +375,7 @@ const actions={
   expand:()=>{modal('行情 · '+stock.dates.at(-1),view.quotePanel(stock,fav,range,true,candles,averages),true);drawQuote(dialog)}
 }
 function onClick(e) {
-  const target=e.target.closest('button,a,[data-stock]')
+  const target=e.target.closest('button,a,[data-stock]')||e.target.closest('.insight-board tbody tr')?.querySelector('[data-lookup]')
   if(!target)return
   const d=target.dataset
   if(target.closest('header') && d.action!=='menu')menu(false)
@@ -372,10 +395,10 @@ function onClick(e) {
       drawQuote(panel)
     }
   }
-  if(d.stock)showStock(d.stock)
+  if(d.stock)showStock(d.stock,!target.hasAttribute('data-retry')&&!target.closest('#lookup-model'))
   if(d.star)toggleStar(d.star)
   if(d.index)indexView(Number(d.index))
-  if(d.lookup)lookup(d.lookup)
+  if(d.lookup)lookup(d.lookup,!target.hasAttribute('data-retry'))
   if(d.range){
     range=Number(d.range)
     const expanded=dialog.open
@@ -395,7 +418,7 @@ function bindWorkspace() {
   dialog.onclose=()=>clearPlots(dialog)
   dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
 }
-const boardHelp='<p>沪深京 A 股目录取自巨潮资讯的 A 股代码段，不含 B 股、存托凭证及旧北交所代码。只统计当天有有效记录的证券。无成交不计入涨跌，未获报价的候选代码可通过搜索或筛选查找。</p><p>腾讯财经批量报价，缺失或校验异常时向新浪财经重查。价格单位为元，1 手按 100 股换算。涨跌幅按最新价与行情源昨收参考价计算。分批快照并非同步逐笔数据，时间为北京时间。</p><p>全市场评分由横截面岭回归计算，输入为两个周期的动量、日波动率、最大回撤和量比。使用腾讯财经、东方财富前复权日线或新浪财经日线及复权因子，要求最近连续 61 个交易日有成交。分数为同日相对排名，缺失值不补零。DeepSeek 精选文字解读单独标明日期与覆盖范围。</p><p>研究按收盘更新，与盘中快照分开显示。云端每日计算后清理日线，行情与研究各保留最近两期轮换快照。回测使用当前股票目录，存在幸存者偏差，未还原退市股票或实际成交限制。仅供研究。</p>'
+const boardHelp='<p>沪深京 A 股目录取自巨潮资讯的 A 股代码段，不含 B 股、存托凭证及旧北交所代码。只统计当天有有效记录的证券。无成交不计入涨跌，未获报价的候选代码可通过搜索或筛选查找。</p><p>腾讯财经批量报价，缺失或校验异常时向新浪财经重查。价格单位为元，1 手按 100 股换算。涨跌幅按最新价与行情源昨收参考价计算。分批快照并非同步逐笔数据，时间为北京时间。</p><p>全市场评分由横截面岭回归计算，输入为两个周期的动量、日波动率、最大回撤和量比。使用腾讯财经、东方财富前复权日线或新浪财经日线及复权因子，要求最近连续 61 个交易日有成交。分数为同日相对排名，缺失值不补零。</p><p>点击个股后，DeepSeek 根据已核验的收盘指标解读走势、成交与风险，日期以解读面板为准。没有同期评分时仅解读当日行情，无成交时仅说明数据局限。同一股票、同一收盘日可复用解读。历史解读单独存档。</p><p>研究按收盘更新，与盘中快照分开显示。云端每日计算后清理日线，行情与研究各保留最近两期轮换快照。回测使用当前股票目录，存在幸存者偏差，未还原退市股票或实际成交限制。仅供研究。</p>'
 const loading=$('#loading').outerHTML
 function boardRows(){
   return board.selectRows(book,boardState,fav,route==='star')
@@ -425,7 +448,8 @@ function renderBoard(){
   $('#quote-status').innerHTML=`<div><span class="source">${icon('wave',16)}${book.providers} · ${book.from} – ${book.to}</span>
     <span>${old?'可能滞后 · ':''}${origin} · 北京时间${book.directory==='previous'?' · 沿用 '+book.directoryDate+' 目录':''}</span></div>
     <button class="link" data-action="missing">未获报价 ${missing} 只 ${icon('chevron',14)}</button>`
-  if($('#summary'))$('#summary').innerHTML=board.summary(book)
+  if($('#summary'))$('#summary').innerHTML=route==='map'?view.insightIntro(book):board.summary(book)
+  $('.all-list').classList.toggle('insight-board',route==='map')
   updateBoardTable()
 }
 function boardAction({group,order,page}) {
@@ -500,7 +524,7 @@ async function reports(){
   const result=await Promise.all([getBrief('./brief.json'),location.pathname==='/'?getBrief('/api/brief'):null])
   reportsDone=true
   brief=result.filter(Boolean).sort((a,b)=>b.date.localeCompare(a.date)||b.generatedAt.localeCompare(a.generatedAt))[0]
-  if(route==='map'){
+  if(route==='archive'){
     setStatus()
     showArchive()
   }else if(route==='report'&&study&&brief)main.innerHTML=desk.report(study,brief)
@@ -513,6 +537,7 @@ function adopt(next,label) {
     if(delta>0){
       pack=next
       book=quoteBoard(pack)
+      if(book.from>='15:00:00')closeBook=book
     }
     origin=label
     if(isBoard())renderBoard()
@@ -527,6 +552,8 @@ async function requestPack(url,ms,label){
     const res=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(ms),redirect:'error'})
     if(!res.ok)return false
     const key=res.headers.get('x-finagent-source')
+    const close=res.headers.get('x-finagent-close')
+    if(/^20\d\d-\d\d-\d\d$/.test(close)&&(!publishedDate||close>publishedDate))publishedDate=close
     const source={providers:'行情快照',unchanged:'未取得更新，沿用快照',published:'收盘存档',cached:'服务端缓存',bundled:'随站快照',fallback:'更新受阻，沿用快照'}
     return adopt(await res.json(),label||source[key]||'行情快照')
   }catch{return false}
@@ -548,7 +575,7 @@ async function refreshBoard(){
   }
   refreshing=false
 }
-window.addEventListener('hashchange',navigate)
+window.addEventListener('hashchange',()=>navigate())
 navigate()
 reports()
 requestPack('./quotes.json',7000,'随站快照 · 正在核对').then(()=>refreshBoard())

@@ -1,7 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "installCommand": "",
+  "installCommand": "npm ci --omit=dev --ignore-scripts --no-fund --no-audit",
+  "functions": {
+    "api/insight.mjs": { "maxDuration": 60 }
+  },
   "buildCommand": "node --test tests/*.test.mjs && node scripts/check_site.mjs",
   "outputDirectory": "site",
   "git": {

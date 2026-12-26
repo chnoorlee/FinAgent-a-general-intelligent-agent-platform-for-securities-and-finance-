@@ -1,14 +1,12 @@
 name: FinAgent closing research
 on:
-  schedule:
-    - cron: '37 8 * * 1-5' # 16:37 Asia/Shanghai
   workflow_dispatch:
 
 permissions: {}
 
 jobs:
   request:
-    if: github.repository == 'chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.actor == github.repository_owner)
+    if: github.repository == 'chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:

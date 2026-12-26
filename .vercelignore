@@ -1,5 +1,7 @@
 *
 !vercel.json
+!package.json
+!package-lock.json
 !site/
 !site/*
 !api/
@@ -7,12 +9,15 @@
 !api/bars.mjs
 !api/market.mjs
 !api/study.mjs
+!api/insight.mjs
 !tests/
 !tests/*.test.mjs
 !scripts/
 !scripts/check_site.mjs
 !scripts/alpha.mjs
 !scripts/publications.mjs
+!scripts/interpret.mjs
+!scripts/insight_store.mjs
 !scripts/quote_feed.mjs
 !scripts/market_brief.mjs
 .env*

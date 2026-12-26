@@ -28,7 +28,7 @@ async function openSite(page) {
   return {brief,market}
 }
 
-async function checkMarket(page,response,open) {
+async function checkMarket(page,response,open,requests) {
   const {quoteBoard}=await import('../site/quotes.js')
   assert.equal(response.status(),200,'Market snapshot fetch failed')
   assert.match(response.headers()['content-type'],/^application\/json\b/i)
@@ -57,6 +57,7 @@ async function checkMarket(page,response,open) {
     assert.ok((await lookup.innerText()).includes(item.name))
   }
   await count(1)
+  assert.equal(requests.length,0,'Passive browsing must not request model analysis')
   await lookup.click()
   const modal=page.locator('dialog[open]')
   assert.ok((await modal.locator('#dialog-title').innerText()).includes(item.symbol))
@@ -64,6 +65,8 @@ async function checkMarket(page,response,open) {
     await modal.locator('.snapshot-fields').waitFor()
     assert.ok((await modal.innerText()).includes(book.date+' '+item.time))
   }
+  await modal.locator('[data-insight-panel][data-state="error"]').waitFor()
+  assert.deepEqual(requests.map(x=>x.symbol),[item.symbol])
   await page.keyboard.press('Escape')
   await modal.waitFor({state:'detached'})
   const star=page.locator('.board-table [data-star="920002"]')
@@ -98,7 +101,20 @@ async function checkChart(page) {
   assert.equal(await plot.locator('[data-ma]').count(),2)
 }
 
-async function checkMap(page,brief) {
+async function checkMap(page,brief,requests) {
+  const before=requests.length
+  await page.locator('#board-query').fill('601288')
+  const stock=page.locator('#board-rows [data-lookup="601288"]')
+  await stock.waitFor()
+  assert.equal(requests.length,before,'Searching must not call the model')
+  await stock.click()
+  await page.locator('dialog[open] [data-insight-panel][data-symbol="601288"][data-state="error"]').waitFor()
+  assert.equal(requests.length,before+1)
+  assert.equal(requests.at(-1).symbol,'601288')
+  assert.deepEqual(Object.keys(requests.at(-1)).sort(),['date','symbol'])
+  await page.keyboard.press('Escape')
+  await page.locator('dialog[open]').waitFor({state:'detached'})
+  await page.locator('main a[href="#archive"]').click()
   const archive=page.locator('main .archive')
   await archive.waitFor()
   const total=Object.keys(brief.stocks).length
@@ -113,6 +129,7 @@ async function checkMap(page,brief) {
   assert.ok((await page.locator('dialog[open] .opinion').innerText()).includes(brief.stocks[id]),'Stock note mismatch')
   await page.keyboard.press('Escape')
   await page.locator('dialog[open]').waitFor({state:'detached'})
+  console.log('Verified DeepSeek selection and archive without paid API calls')
 }
 
 const formatted=n=>n.toLocaleString('en-US')
@@ -285,6 +302,12 @@ async function checkWidth(page) {
 
 async function check(page) {
   const errors=[],responses=[]
+  const requests=[]
+  // Intercept before any navigation. Keep automated smoke checks entirely unbilled.
+  await page.route('**/api/insight*',route=>{
+    if(route.request().method()==='POST')requests.push(route.request().postDataJSON())
+    return route.fulfill({status:503,headers:{'Access-Control-Allow-Origin':new URL(url).origin}})
+  })
   const network=new Map()
   const count=key=>network.set(key,(network.get(key)||0)+1)
   page.on('pageerror',e=>errors.push(e.name))
@@ -300,10 +323,10 @@ async function check(page) {
     await page.locator(`nav a[aria-current][href="#${hash}"]`).waitFor({state:'attached'})
   }
   const {brief,market}=await openSite(page)
-  await checkMarket(page,market,open)
+  await checkMarket(page,market,open,requests)
   assert.equal(await page.locator('footer a').first().getAttribute('href'),home)
   assert.equal(await page.locator('header .main-link').isVisible(),target==='pages')
-  for(const [id,label] of [['desk','AI 深度评分'],['screen','智能选股'],['map','精选解读']]){
+  for(const [id,label] of [['desk','AI 深度评分'],['screen','智能选股'],['map','深度解读']]){
     assert.equal(await page.locator(`nav a[href="#${id}"]`).getAttribute('aria-label'),label)
   }
   await open('screen')
@@ -316,7 +339,7 @@ async function check(page) {
   }
   await open('map')
   if(target==='pages')assert.equal(await page.locator('header .main-link').getAttribute('href'),home+'#map')
-  await checkMap(page,brief)
+  await checkMap(page,brief,requests)
   await open('risk')
   await page.locator('.limit progress').first().waitFor()
   const holdings=page.locator('.lab-table tbody .name-cell')
@@ -329,7 +352,7 @@ async function check(page) {
   assert.doesNotMatch(report,/NaN|Infinity|undefined/)
   assert.ok(report.includes(study.date),'Unexpected research report date')
   assert.ok(report.includes('已评分 '+study.scores.length+' 只'))
-  assert.match(report,/DeepSeek 精选解读/)
+  assert.match(report,/DeepSeek 历史解读/)
   await page.setViewportSize({width:375,height:812})
   await checkWidth(page)
   for(const [route,selector] of [['screen','.lab-table'],['risk','.limit progress'],['test','.backtest .plot svg'],['market','.board-table']]){
@@ -338,7 +361,8 @@ async function check(page) {
     await checkWidth(page)
   }
   await open('map')
-  await checkMap(page,brief)
+  await checkWidth(page)
+  await checkMap(page,brief,requests)
   await checkWidth(page)
   assert.deepEqual(errors,[])
   console.log('Browser network results',Object.fromEntries(network))

@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/pages"
-          for file in index.html style.css app.js ui.js chart.js views.js brand.svg market.js board.js quotes.js quotes.json study.js lab.css lab.js desk.js research.js brief.js brief.json; do
+          for file in index.html style.css app.js ui.js chart.js views.js brand.svg market.js board.js quotes.js quotes.json study.js lab.css lab.js desk.js research.js insight.js insight.css brief.js brief.json; do
             test -f "site/$file" && test ! -L "site/$file" || exit 1
             if [[ "$file" == *.js ]]; then
               node --input-type=module --check < "site/$file"

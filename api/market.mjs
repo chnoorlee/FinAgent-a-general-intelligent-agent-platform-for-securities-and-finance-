@@ -21,11 +21,12 @@ export function shouldPoll(pack,now=Date.now()) {
   return false
 }
 
-let latest,inFlight
+let latest,inFlight,publishedDate
 async function refresh() {
   let pack=latest || (validSnapshot(bundled)?bundled:null)
   let source=latest?'cached':'bundled'
   const saved=await latestRelease('quotes')
+  if(saved&&(!publishedDate||saved.date>publishedDate))publishedDate=saved.date
   if(validSnapshot(saved) && comparePacks(saved,pack)>=0) {
     if(comparePacks(saved,pack)>0)pack=saved
     source='published'
@@ -46,7 +47,7 @@ export default async function handler(req,res) {
   res.setHeader('Content-Type','application/json; charset=utf-8')
   res.setHeader('X-Content-Type-Options','nosniff')
   res.setHeader('Access-Control-Allow-Origin','https://chnoorlee.github.io')
-  res.setHeader('Access-Control-Expose-Headers','X-FinAgent-Source, X-FinAgent-Date')
+  res.setHeader('Access-Control-Expose-Headers','X-FinAgent-Source, X-FinAgent-Date, X-FinAgent-Close')
   function reject(status,error) {
     res.statusCode=status
     res.setHeader('Cache-Control','no-store')
@@ -63,6 +64,7 @@ export default async function handler(req,res) {
   const {pack,source}=result
   res.statusCode=200
   res.setHeader('X-FinAgent-Date',pack.date)
+  if(publishedDate)res.setHeader('X-FinAgent-Close',publishedDate)
   res.setHeader('X-FinAgent-Source',source)
   res.setHeader('Cache-Control','public, max-age=0, must-revalidate')
   res.setHeader('Vercel-CDN-Cache-Control','public, s-maxage=120, stale-while-revalidate=60')

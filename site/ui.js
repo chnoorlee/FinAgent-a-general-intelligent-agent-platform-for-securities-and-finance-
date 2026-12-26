@@ -1,6 +1,7 @@
 // Line icons share a 24-unit grid.
 const paths = {
-  map:'M3 3h8v10H3zM3 17h8v4H3zM15 3h6v5h-6zM15 12h6v9h-6z',
+  heatmap:'M3 3h8v10H3zM3 17h8v4H3zM15 3h6v5h-6zM15 12h6v9h-6z',
+  map:'M3 5h9m-9 6h5m-5 6h9m4-15c-.5 5-1.5 7-6 8 4.5 1 5.5 3 6 8 .5-5 1.5-7 6-8-4.5-1-5.5-3-6-8Z',
   wave:'M2 13h4l3-9 5 16 3-10 2 3h3',
   closeup:'M3 17l6-6 4 4 8-9M15 6h6v6',
   closedown:'M3 7l6 6 4-4 8 9M15 18h6v-6',

@@ -18,7 +18,7 @@ if ! git remote get-url --push --all origin | awk -v repo="$repo" '
     exit 1
 fi
 
-set -- site api tests scripts vercel.json .vercelignore .githooks
+set -- site api tests scripts package.json package-lock.json vercel.json .vercelignore .githooks
 extra=$(git ls-files --others --exclude-standard -- "$@")
 if [ -n "$extra" ] || ! git diff --quiet HEAD -- "$@"; then
     echo "FinAgent: tests or deployment files have further changes. Auto-push skipped." >&2

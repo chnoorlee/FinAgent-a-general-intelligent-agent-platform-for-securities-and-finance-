@@ -13,5 +13,6 @@ data/*.db-*
 reports/*.md
 .artifacts/
 .vercel/
+node_modules/
 .env*
 !.env.example

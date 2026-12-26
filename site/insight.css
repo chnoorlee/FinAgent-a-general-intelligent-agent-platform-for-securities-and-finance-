@@ -1,0 +1,70 @@
+.insight-intro {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;
+  gap:10px 24px;padding:16px var(--pad);background:linear-gradient(110deg,var(--panel) 45%,var(--tint))
+}
+.insight-intro h2 {flex-wrap:wrap}
+.insight-intro .badge {background:var(--tint);color:var(--accent);letter-spacing:0}
+.insight-intro p {font-size:13px;color:var(--soft);line-height:1.7;margin-top:7px}
+.insight-intro .link {min-height:34px}
+.insight-board tbody tr {cursor:pointer}
+.insight-board tbody tr:hover {background:var(--veil)}
+.insight-board .name-cell {color:var(--accent)}
+.insight-board tbody tr:hover .name-cell {text-decoration:underline;text-underline-offset:3px}
+.insight.card {
+  --inset:var(--pad);
+  display:block;
+  container-type:inline-size;
+  overflow-wrap:anywhere;
+  background:linear-gradient(122deg,color-mix(in srgb,var(--tint) 46%,var(--panel)),var(--panel) 42%);
+  border:1px solid color-mix(in srgb,var(--plot) 22%,var(--line));
+  padding:var(--inset);
+}
+.insight-head,.insight-line,.insight-meta {
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px
+}
+.insight-head h3,.insight-line>span,.insight-meta>span,.insight-limit,.insight-lines dt {
+  display:flex;align-items:center;gap:7px
+}
+.insight-head h3 {font-size:17px;margin:0;letter-spacing:-.25px}
+.insight-head svg,.insight-lines dt {color:var(--accent)}
+.insight-head span,.insight-line {font-size:13px;color:var(--soft)}
+.insight-head b {color:var(--ink);margin-right:3px}
+.insight-body {margin-top:14px}
+.insight-line {min-height:28px}
+.insight-line .loader {flex-shrink:0}
+.insight-line button {min-height:40px}
+.insight[data-state="error"] .insight-line,.insight .insight-limit {color:var(--amber)}
+.insight .insight-limit {background:var(--warm);margin:0 0 12px;padding:8px 10px;border-radius:7px;font-size:13px}
+.insight-lines {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));line-height:1.85}
+.insight-lines>div {padding-inline:20px}
+.insight-lines>div:first-child {padding-left:0}
+.insight-lines>div:last-child {padding-right:0}
+.insight-lines>div+div {border-left:1px solid var(--line)}
+.insight-lines dt {font-size:13px;font-weight:600;margin-bottom:5px}
+.insight-lines>div:last-child dt {color:var(--amber)}
+.insight-lines dd {color:var(--ink);text-wrap:pretty}
+.insight-meta {font-size:12px;color:var(--muted);border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+.insight.card.insight-compact {--inset:14px;margin-block:12px}
+.insight-compact .insight-head h3 {font-size:15px}
+.insight-compact .insight-body {margin-top:8px}
+.insight-compact .insight-lines {font-size:13px}
+.insight-compact .insight-meta {margin-top:10px;padding-top:9px}
+@container (max-width:760px){
+  .insight-lines {grid-template-columns:minmax(0,1fr);gap:10px}
+  .insight-lines>div {display:grid;grid-template-columns:max-content 1fr;align-items:baseline;gap:12px;padding:0}
+  .insight-lines>div+div {border-left:0;border-top:1px solid var(--line);padding-top:10px}
+  .insight-lines dt {margin:0}
+}
+@container (max-width:440px){
+  .insight-line button {width:100%;min-height:44px}
+  .insight-lines>div {display:block}
+  .insight-lines dt {margin-bottom:3px}
+  .insight-meta,.insight-head {gap:4px}
+}
+@media(max-width:650px){
+  .insight-intro {padding:13px 15px;gap:4px}
+  .insight-intro h2 {font-size:15px}
+}
+@media (prefers-reduced-motion:reduce){
+  .insight-line .loader {animation:none}
+}

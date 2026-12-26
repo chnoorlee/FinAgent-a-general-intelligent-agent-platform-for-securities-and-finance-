@@ -4,8 +4,15 @@ import {icon, fmt, signed, pct, esc, tone, ribbon} from './ui.js'
 import {spark, movingAverage} from './chart.js'
 
 export const routes = {
-  market:'全市场', desk:'AI 深度评分', map:'精选解读', screen:'智能选股', star:'我的自选',
-  risk:'组合风控', test:'策略回测', report:'研究日报'
+  market:'全市场', desk:'AI 深度评分', map:'深度解读', screen:'智能选股', star:'我的自选',
+  risk:'组合风控', test:'策略回测', report:'研究日报', archive:'历史解读'
+}
+export function insightIntro(book){
+  return `<section class="card insight-intro" aria-label="解读说明">
+    <div><h2>${icon('ai',21)}DeepSeek 个股解读 <span class="badge">沪深京目录 · ${fmt(book.total,0)} 只</span></h2>
+      <p>点选一只股票，查看最近已核验收盘日的走势、成交与风险。浏览列表和搜索时不会调用模型。</p></div>
+    <a class="link" href="#archive">${icon('clock',16)}历史解读 ${icon('chevron',14)}</a>
+  </section>`
 }
 export const star = (s,fav) => `<button class="icon-only star" data-star="${s.symbol}" aria-pressed="${fav.has(s.symbol)}" aria-label="${fav.has(s.symbol)?'移出':'加入'}自选 ${esc(s.name)}">${icon('star')}</button>`
 const tag = s => `<span class="rating grade-${s.rating}">${s.rating}</span>`
@@ -95,7 +102,7 @@ export function heatmap(b,key=0) {
   const up=rows.filter(r=>r.facts[key]>0).length
   const down=rows.filter(r=>r.facts[key]<0).length
   const period=key===0?20:60
-  return `<div class="panel-title"><h2>${icon('map')}研究池热力图</h2>
+  return `<div class="panel-title"><h2>${icon('heatmap')}研究池热力图</h2>
     <div class="switch" aria-label="热力图区间">${[20,60].map((n,i)=>
       `<button data-heat="${i}" aria-pressed="${i===key}">${n} 日</button>`).join('')}</div></div>
     <div class="breadth"><span class="rise">上涨 ${up}</span>
