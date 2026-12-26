@@ -72,7 +72,13 @@ test('same-day analysis remains possible without a score or a price movement',as
     volume:'缺少历史成交量对照，无法比较当日与近期的交易活跃度。',
     risk:'仅凭当日振幅无法衡量跨期价格风险。'
   }
-  assert.deepEqual(await interpret(limited,'test-only',()=>send(day)),day)
+  assert.deepEqual(await interpret(limited,'test-only',(_,options)=>{
+    const prompt=JSON.parse(options.body).messages[0].content
+    assert.match(prompt,/只有单日行情/)
+    assert.doesNotMatch(prompt,/volumeRatio|近月与近季涨跌/)
+    return send(day)
+  }),day)
+  await assert.rejects(interpret(limited,'test-only',()=>send({...day,volume:'收盘偏强，显示当日买盘偏强。'})))
   await assert.rejects(interpret(limited,'test-only',()=>send(note)))
   const flat=makeFacts({...quote,low:quote.price,high:quote.price,open:quote.price})
   assert.ok(!('closePositionPct' in flat))

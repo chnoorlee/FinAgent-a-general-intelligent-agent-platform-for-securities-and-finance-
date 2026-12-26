@@ -38,14 +38,24 @@ export function makeFacts(quote,score){
   return f
 }
 
-const system=[
-  '你是中文证券研究编辑。只分析给出的匿名收盘指标，输出一个JSON对象，键为summary、volume、risk，值为三段不同的简明中文，各约三十至六十字。',
-  'summary对比当日涨跌与近月、近季表现，指出一致或背离。volume解读量比与当日收盘位置。risk结合波动和回撤说明哪些结论缺少支撑。',
-  '字段中Pct表示百分数。dayPct是当日涨跌，openPct是开盘相对昨收涨跌，intraPct是收盘相对开盘涨跌，rangePct是全天振幅，closePositionPct是收盘在当日高低区间的位置，零为最低，百为最高。vwapGapPct是收盘相对当日成交均价的偏离。',
-  'm20Pct、m60Pct依次为近月与近季涨跌，volPct为近月日波动率，drawdownPct为近季最大回撤幅度，volumeRatio为当日成交量除以前二十日均量，超过一为放量。percentile是横截面模型信号百分位，非胜率。',
-  '缺少历史指标时只分析当日开收盘、成交均价和振幅，说明缺失的比较依据。traded等于零表示当日无成交，只说明无成交时价格、成交量和风险判断的局限，不猜原因。',
-  '正文只用汉字和中文标点，定性表述，不写数字、百分比、代码、标题、免责声明。不要推测盘中路径、连续趋势、外部事件、资金、因果或后市。禁止投资建议。'
-].join('\n')
+function instructions(facts){
+  const parts=[
+    '你是中文证券研究编辑。只分析给出的匿名收盘指标，输出一个JSON对象，键为summary、volume、risk，值为三段不同的简明中文，各约三十至六十字。',
+    '正文只用汉字和中文标点，定性表述，不写数字、百分比、代码或标题。禁止投资建议。不要推测买盘、卖盘、资金流向、盘中路径、外部事件、因果或后市。'
+  ]
+  if(!facts.traded)parts.push('当日无成交。分别说明价格、成交量及风险判断的局限。不得猜测原因，也不描述成交方向或变化。')
+  else{
+    parts.push('Pct表示百分数。dayPct是相对昨收涨跌，openPct是开盘相对昨收涨跌，intraPct是收盘相对开盘涨跌，rangePct是全天振幅。closePositionPct是收盘在当日高低区间的位置，零为最低，百为最高。vwapGapPct是收盘相对成交均价的偏离。缺失的指标不能推算。')
+    if('volumeRatio' in facts)parts.push(
+      'm20Pct、m60Pct依次为近月与近季涨跌，volPct为近月日波动率，drawdownPct为近季最大回撤幅度，volumeRatio为当日成交量除以前二十日均量，超过一为放量。percentile是横截面模型信号百分位，非胜率。',
+      'summary对比当日涨跌与近月、近季表现，指出一致或背离。volume解读量比与当日收盘位置。risk结合波动和回撤说明哪些结论缺少支撑。'
+    )
+    else parts.push(
+      '只有单日行情。summary比较开盘与昨收、收盘与开盘。volume只描述收盘在日内区间的位置和与成交均价的关系。risk结合振幅解释单日观察的局限，说明缺少跨期依据。不要使用放量、缩量、量比等词，也不能推断交易意愿。'
+    )
+  }
+  return parts.join('\n')
+}
 
 const forbidden=/买|卖|持有|仓位|建仓|加仓|减仓|止盈|止损|抄底|追涨|做空|做多|看涨|看跌|目标价|建议|推荐|必然|保证收益|介入|入场|离场|预计|预测|有望|明日|将会|利好|利空|财报|政策|新闻|公告|主力|资金流|业绩|机构|大盘|板块|涨停|跌停|百分之|千分之|[零一二三四五六七八九十百千万亿两]+[倍元成点股手只]/
 function narrative(text){
@@ -79,7 +89,7 @@ export async function interpret(facts,key,request=fetch){
   const body=JSON.stringify({
     model:'deepseek-flash',thinking:{type:'disabled'},response_format:{type:'json_object'},
     temperature:0.15,max_tokens:550,
-    messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(facts)}]
+    messages:[{role:'system',content:instructions(facts)},{role:'user',content:JSON.stringify(facts)}]
   })
   // No automatic retries. A timed-out request may already have been billed.
   try{
