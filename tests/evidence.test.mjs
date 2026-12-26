@@ -118,7 +118,7 @@ test('missing evidence never permits attribution, unsupported trends or trading 
   assert.deepEqual(await run({}),observation)
   for(const patch of [{context:'公告披露重大资产重组。'},{summary:'今日股价上涨，市场表现活跃。'},
     {risk:'预计股价翻倍，可以继续持有。'},{summary:'营业收入增长十倍。'},{context:'已知营收十亿元。'},
-    {context:'归母净利润同比大幅提升。'},{volume:'收盘上涨，交易活跃。'}])await assert.rejects(run(patch))
+    {context:'归母净利润同比大幅提升。'},{volume:'买盘承接偏强。'},{volume:'收盘上涨，交易活跃。'}])await assert.rejects(run(patch))
   for(const patch of [{risk:'营收同比下滑，增长难以维持。'},{summary:'当日主力呈净流入。'}])
     await assert.rejects(interpret(facts,'unused',()=>send({...note,...patch}),evidence,session))
 })

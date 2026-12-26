@@ -99,10 +99,23 @@ export async function getFlow(symbol,_name,{request=fetch,now=Date.now(),session
   const market=symbol.startsWith('6')?1:0
   const query=new URLSearchParams({secid:market+'.'+symbol,klt:'101',lmt:'2',
     fields1:'f1,f2,f3,f7',fields2:'f51,f52,f55,f56,f57,f62'})
-  for(const host of ['push2his','push2']){
-    const feed=await json('https://'+host+'.eastmoney.com/api/qt/stock/fflow/daykline/get?'+query,request,host==='push2his'?2300:1800)
-    const result=eastmoneyFlow(feed,symbol,market,{session,price,amount})
-    if(result)return result
+  // Give each endpoint enough time for a cross-region round trip, while
+  // keeping the final independent provider inside the overall time budget.
+  async function read(host,timeout){
+    const feed=await json('https://'+host+'.eastmoney.com/api/qt/stock/fflow/daykline/get?'+query,request,timeout)
+    return eastmoneyFlow(feed,symbol,market,{session,price,amount})
   }
+  const primary=read('push2his',3500)
+  let timer
+  const first=await Promise.race([primary,new Promise(resolve=>{timer=setTimeout(resolve,1100)})])
+  clearTimeout(timer)
+  if(first)return first
+  const verified=async task=>{
+    const result=await task
+    if(!result)throw Error('Unverified flow')
+    return result
+  }
+  const result=await Promise.any([verified(primary),verified(read('push2',3100))]).catch(()=>null)
+  if(result)return result
   return sinaFlow(symbol,{request,session,price,amount,change})
 }

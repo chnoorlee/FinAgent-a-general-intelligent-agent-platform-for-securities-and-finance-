@@ -86,6 +86,21 @@ test('Retry the alternate Eastmoney endpoint with the correct exchange and order
   }
 })
 
+test('one slow origin does not block a verified backup, and a quick origin needs no backup',async()=>{
+  let count=0
+  const data={rc:0,data:flowData}
+  const fast=await flow({request:async()=>{count++;return Response.json(data)}})
+  assert.equal(fast.net,-4752272)
+  assert.equal(count,1)
+  const slow=await flow({request:async url=>{
+    count++
+    if(new URL(url).hostname==='push2his.eastmoney.com')return new Promise(()=>{})
+    return Response.json(data)
+  }})
+  assert.deepEqual(slow,fast)
+  assert.equal(count,3)
+})
+
 test('Sina fallback confirms the requested ticker through independent close, return and turnover checks',async()=>{
   const row={opendate:session,trade:'7.6900',changeratio:'0.0212483',r0_net:'92477263.4000',r0_ratio:'0.04199166'}
   const read=(patch={})=>getFlow('601288','农业银行',{now,session,price:7.69,change:7.69/7.53-1,amount:2202276988,

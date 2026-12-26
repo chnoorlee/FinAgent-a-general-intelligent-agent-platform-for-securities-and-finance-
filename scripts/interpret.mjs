@@ -77,7 +77,8 @@ function combinedInstructions(f,context){
     parts.push('flow为数据商估算，net单位元，pct占成交额百分数。volume需写“主力'+dir+'”'+
       (relation?'与当日收盘方向'+(relation>0?'一致':'相反'):'')+'，不推测交易者意图。其他段落不要重复资金方向。')
   }
-  else parts.push('没有同日资金数据，禁止描述净流入或净流出。')
+  else parts.push('没有同日资金数据，禁止描述买盘、卖盘、承接、抛压、净流入、净流出或资金方向。'+
+    (f.traded===1?'volume只解读可用的成交指标，指标不足时直接说明局限。':''))
   if(!context.news.length)parts.push('全文不得使用新闻、报道、媒体等字样。')
   if(!context.announcements.length)parts.push('全文不得使用公告字样。')
   parts.push(context.news.length||context.announcements.length?
@@ -134,7 +135,7 @@ function consistent(note,f,context){
     if(!context.announcements.length&&/公告/.test(text))return false
     if(!context.news.length&&!context.announcements.length&&
       note.context!=='本次未取得可核验的事件标题，无法判断事件影响。')return false
-    if(net==null&&/净流[入出]/.test(text))return false
+    if(net==null&&/净流[入出]|买盘|卖盘|抛压|承接偏|资金流[入出]/.test(text))return false
     if(net>0&&(!/净流入/.test(note.volume)||/净流出/.test(text)))return false
     if(net<0&&(!/净流出/.test(note.volume)||/净流入/.test(text)))return false
     if(net===0&&/净流[入出]/.test(text))return false
