@@ -1,0 +1,28 @@
+name: FinAgent public browser check
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check the published site in Chrome
+        run: |
+          set -euo pipefail
+          export NODE_PATH="$RUNNER_TEMP/qa"
+          mkdir -p "$NODE_PATH/playwright-core"
+          curl -fsSL --max-time 45 https://registry.npmjs.org/playwright-core/-/playwright-core-1.62.1.tgz -o "$RUNNER_TEMP/tools.tgz"
+          actual=$(openssl dgst -sha512 -binary "$RUNNER_TEMP/tools.tgz" | openssl base64 -A)
+          test "$actual" = 'wPYSwEBJY9GHraISXqyqtx0na0LpO3XEX7jNDhntbex7tzUS7kLnZsOlFruFJB4Hi/rhDMjXGqHewDZ68nYZVw=='
+          tar xzf "$RUNNER_TEMP/tools.tgz" --strip-components=1 -C "$NODE_PATH/playwright-core"
+          node tests/pages.smoke.cjs
