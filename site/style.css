@@ -548,3 +548,101 @@ button:disabled {cursor:wait;opacity:.6}
   .quote .spark {height:22px;top:18px}
   .q-title svg {display:none}
 }
+/* A-share market board */
+.market-summary {display:grid;grid-template-columns:1fr 1.25fr 1.05fr;gap:var(--gap)}
+.market-summary .card {padding:17px var(--pad);display:flex;flex-direction:column;gap:10px;justify-content:space-between}
+.market-summary h2 {font-size:14px;color:var(--soft);letter-spacing:0}
+.big-count {font:600 32px/1.1 'Segoe UI',sans-serif;letter-spacing:-1px}
+.big-count small {font-size:13px;color:var(--soft);letter-spacing:0}
+.exchanges,.amount-key,.breadth-title,.breadth-title>div,.pager,.board-commands,.board-inputs,.venues,.daily-label {display:flex;gap:12px;align-items:center}
+.exchanges,.amount-key,.board-commands,.breadth-title {justify-content:space-between}
+.exchanges button,.amount-key,.breadth-title>div,.market-summary .hint {font-size:12px;color:var(--muted);white-space:nowrap}
+.exchanges button {gap:5px;line-height:20px}
+.exchanges b {color:var(--ink);font-size:14px}
+.exchanges button:hover b,.board-table .name-cell:hover {color:var(--accent)}
+.breadth-title>div {gap:10px}
+.histogram {display:flex;gap:4px;flex:1;align-items:end;font-size:12px}
+.histogram div {flex:1;text-align:center}
+.histogram i {display:block;min-width:16px;margin:5px auto;width:58%;border-radius:3px 3px 0 0;background:currentColor;opacity:.85}
+.histogram small {color:var(--muted);white-space:nowrap;font-size:11px}
+.amounts {display:flex;gap:2px;border-radius:3px;overflow:hidden;height:7px;margin:5px 0}
+.amount-key span:before {content:'';display:inline-block;width:7px;height:7px;margin:0 6px 1px 0;border-radius:50%}
+.amounts i,.amount-key span:before {background:var(--plot)}
+.amounts i:nth-child(2),.amount-key span:nth-child(2):before {background:#648df5}
+.amounts i:last-child,.amount-key span:last-child:before {background:var(--ma5)}
+.board-commands {padding:16px var(--pad) 13px;flex-wrap:wrap}
+.venues {gap:6px}
+.venues button {font-size:14px;padding:7px 12px;border-radius:7px;color:var(--soft)}
+.venues button[aria-pressed=true],.venues button:hover {color:var(--accent);background:var(--tint);font-weight:600}
+.board-inputs {gap:8px;font-size:13px}
+.board-inputs .query input {width:225px}
+.pager {padding:10px var(--pad);border-top:1px solid var(--line);font-size:12px;justify-content:end;gap:12px;color:var(--soft)}
+.pager span {margin-right:auto}
+.pager button {min-height:30px;color:var(--accent)}
+.pager button:disabled {cursor:default;color:var(--muted)}
+.pager select {padding:4px 8px;font-size:12px}
+.board-table td,.board-table th {text-align:right}
+.board-table :is(td,th):nth-child(2) {text-align:left;min-width:147px}
+.board-table td:nth-child(3),.board-table td:nth-child(4) {font-size:15px}
+.board-table :is(td,th):last-child {padding-right:var(--pad)}
+.board-table td:last-child small {color:var(--muted);font-size:11px;display:block}
+.board-table .name-cell {font-size:14px}
+.board-table .name-cell small {font-size:11px}
+.snapshot-fields {display:grid;grid-template-columns:repeat(6,1fr);gap:12px;background:var(--veil);padding:16px;border-radius:8px;font-size:13px;color:var(--soft);margin:14px 0}
+.snapshot-fields b {display:block;font-size:15px;margin-top:5px;color:var(--ink)}
+.daily-label,#pending {margin:18px 0;font-size:14px;color:var(--soft)}
+#pending {padding:20px 0}
+.daily-label {justify-content:space-between}
+#sheet>.plot {min-height:260px}
+@media(min-width:961px) and (max-width:1340px) {
+  nav {gap:14px}
+  .topbar {gap:15px}
+  .search {width:34px;padding:0;background:none;color:var(--soft);border:0;justify-content:center;margin:0}
+  .search span:nth-child(2),kbd {display:none}
+}
+@media(max-width:1120px) {
+  .market-summary .card {padding:14px}
+  .market-summary {grid-template-columns:1fr 1.2fr 1fr}
+  .exchanges,.amount-key {gap:5px}
+  .amount-key span:before {margin-right:3px}
+  .venues {gap:3px}
+}
+@media(max-width:960px) {
+  .market-summary {grid-template-columns:1fr 1fr}
+  .market-summary .card:nth-child(2) {grid-row:2;grid-column:1/-1}
+  .board-inputs {flex:1;justify-content:end}
+  .board-inputs .query {flex:1;min-width:180px}
+  .board-inputs .query input {width:100%}
+}
+@media(max-width:650px) {
+  .market-summary {gap:10px}
+  .market-summary .card {padding:12px;gap:8px}
+  .big-count {font-size:23px}
+  .big-count small,.market-summary h2 {font-size:12px}
+  .market-summary h2 {gap:5px}
+  .amount-key,.exchanges {display:grid;grid-template-columns:1fr;gap:2px}
+  .amount-key span,.exchanges button {font-size:11px}
+  .exchanges button {justify-content:space-between;line-height:16px}
+  .exchanges b {font-size:12px}
+  .market-summary .hint {font-size:10px;white-space:normal}
+  .amounts {margin:1px 0}
+  .board-commands {padding:12px}
+  .venues {width:100%;justify-content:space-between;gap:0}
+  .venues button {font-size:12px;padding:7px 5px}
+  .pager {padding:7px 12px;gap:8px}
+  .board-table :is(td,th):nth-child(2) {min-width:117px}
+  .board-table .name-cell,.board-table td:nth-child(3),.board-table td:nth-child(4) {font-size:13px}
+  .board-table :is(td,th):first-child {padding-left:3px;width:38px}
+  .snapshot-fields {grid-template-columns:repeat(3,1fr);padding:11px;gap:10px}
+  .snapshot-fields b,.daily-label {font-size:12px}
+  .snapshot-fields>div:last-child {grid-column:span 2}
+  #results button {gap:6px;font-size:12px;padding:12px 0}
+  #results button>span:nth-child(3) {display:none}
+}
+@media(max-width:369px) {
+  .venues {flex-wrap:wrap;justify-content:start}
+  .board-inputs .query {min-width:0}
+  .histogram small {font-size:9px}
+  .big-count {font-size:18px}
+  .breadth-title>div {gap:4px}
+}

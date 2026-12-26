@@ -4,7 +4,7 @@ import {icon, fmt, signed, pct, esc, tone, ribbon} from './ui.js'
 import {spark, movingAverage} from './chart.js'
 
 export const routes = {
-  desk:'投研工作台', map:'收盘全景', screen:'智能选股', star:'我的自选',
+  market:'全市场', desk:'投研工作台', map:'收盘全景', screen:'研究选股', star:'我的自选',
   risk:'组合风控', test:'策略回测', report:'研究日报'
 }
 export const star = (s,fav) => `<button class="icon-only star" data-star="${s.symbol}" aria-pressed="${fav.has(s.symbol)}" aria-label="${fav.has(s.symbol)?'移出':'加入'}自选 ${esc(s.name)}">${icon('star')}</button>`

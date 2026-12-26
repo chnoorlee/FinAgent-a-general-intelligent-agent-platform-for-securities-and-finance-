@@ -2,7 +2,7 @@ name: FinAgent quality gates
 
 on:
   push:
-    branches-ignore: [finagent-inference, finagent-reports]
+    branches-ignore: [finagent-inference, finagent-reports, finagent-market]
   pull_request:
   workflow_dispatch:
 
@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/pages"
-          for file in index.html style.css app.js ui.js chart.js views.js brand.svg market.js research.js brief.js brief.json; do
+          for file in index.html style.css app.js ui.js chart.js views.js brand.svg market.js board.js quotes.js quotes.json research.js brief.js brief.json; do
             test -f "site/$file" && test ! -L "site/$file" || exit 1
             if [[ "$file" == *.js ]]; then
               node --input-type=module --check < "site/$file"
@@ -66,6 +66,18 @@ jobs:
           gh api -H 'Accept: application/vnd.github.raw+json' \
             "repos/$GITHUB_REPOSITORY/contents/site/brief.json?ref=finagent-reports" > "$RUNNER_TEMP/latest.json"
           node scripts/stage_brief.mjs "$RUNNER_TEMP/latest.json" "$RUNNER_TEMP/pages/brief.json"
+          if gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/site/quotes.json?ref=finagent-market" > "$RUNNER_TEMP/quotes.json"; then
+            node --input-type=module <<'JS'
+          import {readFileSync,writeFileSync} from 'node:fs'
+          import {validSnapshot,comparePacks} from './site/quotes.js'
+          import bundled from './site/quotes.json' with {type:'json'}
+          const temp=process.env.RUNNER_TEMP
+          const latest=JSON.parse(readFileSync(temp+'/quotes.json','utf8'))
+          if(validSnapshot(latest) && comparePacks(latest,bundled)>0)
+            writeFileSync(temp+'/pages/quotes.json',JSON.stringify(latest)+'\n')
+          JS
+          fi
       - name: Upload verified Pages artifact
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

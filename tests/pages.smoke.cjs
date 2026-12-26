@@ -11,8 +11,9 @@ const url=target==='vercel'
 async function openSite(page) {
   const {validateBrief}=await import('../site/brief.js')
   const path=target==='vercel'?'/api/brief':'./brief.json'
-  const [response]=await Promise.all([
+  const [response,market]=await Promise.all([
     page.waitForResponse(new URL(path,url).href),
+    page.waitForResponse('https://finagent-desk.vercel.app/api/market'),
     page.goto(url)
   ])
   assert.equal(response.status(),200,'Closing report fetch failed')
@@ -24,7 +25,57 @@ async function openSite(page) {
     assert.ok(['github','bundled'].includes(response.headers()['x-finagent-source']))
   }
   console.log('Verified closing report:',target,brief.date,response.headers()['x-finagent-source']||'static')
-  return brief
+  return {brief,market}
+}
+
+async function checkMarket(page,response,open) {
+  const {quoteBoard}=await import('../site/quotes.js')
+  assert.equal(response.status(),200,'Market snapshot fetch failed')
+  assert.match(response.headers()['content-type'],/^application\/json\b/i)
+  const book=quoteBoard(await response.json())
+  assert.equal(response.headers()['x-finagent-date'],book.date)
+  await page.locator('nav a[aria-current][href="#market"]').waitFor({state:'attached'})
+  await page.locator('#quote-status').filter({hasNotText:'正在核对'}).waitFor()
+  assert.equal(await page.locator('time').innerText(),book.date)
+  const listed=book.rows.filter(s=>s.time)
+  const count=async n=>assert.equal(await page.locator('.pager span').first().innerText(),
+    '共 '+n.toLocaleString('en-US')+' 只')
+  await count(listed.length)
+  const rows=page.locator('.board-table tbody tr')
+  assert.equal(await rows.count(),50)
+  await page.locator('.pager [aria-label="下一页"]').first().click()
+  assert.equal(await page.locator('[data-page-select]').first().inputValue(),'2')
+  await page.locator('.venues [data-group="bj"]').click()
+  await count(listed.filter(s=>s.exchange==='bj').length)
+  await page.locator('.board-table [data-order="symbol"]').click()
+  await page.locator('.board-table th[aria-sort="ascending"] [data-order="symbol"]').waitFor()
+  const item=book.byCode.get('920002')
+  assert.equal(item?.exchange,'bj')
+  const lookup=page.locator('.board-table [data-lookup="920002"]')
+  for(const q of [item.letters.toUpperCase(),item.name,item.symbol]){
+    await page.locator('#board-query').fill(q)
+    assert.ok((await lookup.innerText()).includes(item.name))
+  }
+  await count(1)
+  await lookup.click()
+  const modal=page.locator('dialog[open]')
+  assert.ok((await modal.locator('#dialog-title').innerText()).includes(item.symbol))
+  if(item.price){
+    await modal.locator('.snapshot-fields').waitFor()
+    assert.ok((await modal.innerText()).includes(book.date+' '+item.time))
+  }
+  await page.keyboard.press('Escape')
+  await modal.waitFor({state:'detached'})
+  const star=page.locator('.board-table [data-star="920002"]')
+  await star.click()
+  await open('star')
+  await count(1)
+  assert.equal(await star.getAttribute('aria-pressed'),'true')
+  await star.click()
+  await page.locator('#board-rows .empty').waitFor()
+  await open('market')
+  await count(listed.length)
+  console.log('Verified public market:',book.date,listed.length,'observations,',book.quoted,'traded',response.headers()['x-finagent-source'])
 }
 
 async function checkChart(page) {
@@ -72,7 +123,14 @@ async function check(page) {
   page.on('requestfailed',r=>count(new URL(r.url()).hostname+' request failed'))
   page.on('response',r=>count(new URL(r.url()).hostname+' '+r.status()))
   page.setDefaultTimeout(50000)
-  const brief=await openSite(page)
+  const open=async hash=>{
+    if(await page.locator('.mobile').isVisible())await page.locator('.mobile').click()
+    await page.locator(`nav a[href="#${hash}"]`).click()
+    await page.locator(`nav a[aria-current][href="#${hash}"]`).waitFor({state:'attached'})
+  }
+  const {brief,market}=await openSite(page)
+  await checkMarket(page,market,open)
+  await open('desk')
   await page.locator('.chart-panel .plot svg,main [role="alert"]').first().waitFor()
   console.log('Browser network results',Object.fromEntries(network))
   if(await page.locator('main [role="alert"]').count()){
@@ -88,11 +146,6 @@ async function check(page) {
   const date=await page.locator('time').innerText()
   assert.match(date,/^20\d\d-\d\d-\d\d$/)
   assert.ok(indices>=1 && indices<=4)
-  const open=async hash=>{
-    if(await page.locator('.mobile').isVisible())await page.locator('.mobile').click()
-    await page.locator(`nav a[href="#${hash}"]`).click()
-    await page.locator(`nav a[aria-current][href="#${hash}"]`).waitFor({state:'attached'})
-  }
   if(target==='pages'){
     // The app normalizes unknown tickers with replaceState, without a hashchange event.
     await page.evaluate(()=>{location.hash='desk/000000'})
@@ -130,6 +183,9 @@ async function check(page) {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375)
   await open('report')
   await page.locator('main .report').waitFor()
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375)
+  await open('market')
+  await page.locator('.board-table').waitFor()
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),375)
   assert.deepEqual(errors,[])
 }

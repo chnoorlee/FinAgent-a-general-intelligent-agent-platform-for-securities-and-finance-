@@ -2,13 +2,13 @@
 
 <h1>FinAgent</h1>
 
-沪深 A 股行情与多智能体投研平台
+沪深京 A 股全市场行情与多智能体投研平台
 
 <h2><a href="https://finagent-desk.vercel.app/">打开 FinAgent 投研工作台 ↗</a></h2>
 
 [finagent-desk.vercel.app](https://finagent-desk.vercel.app/)
 
-[收盘热力图](https://finagent-desk.vercel.app/#map) · [智能选股](https://finagent-desk.vercel.app/#screen) · [研究日报](https://finagent-desk.vercel.app/#report) · [GitHub Pages 备用站](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)
+[全市场行情](https://finagent-desk.vercel.app/#market) · [投研工作台](https://finagent-desk.vercel.app/#desk) · [收盘热力图](https://finagent-desk.vercel.app/#map) · [研究选股](https://finagent-desk.vercel.app/#screen) · [研究日报](https://finagent-desk.vercel.app/#report) · [GitHub Pages 备用站](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)
 
 <a href="https://finagent-desk.vercel.app/"><img src="docs/finagent-preview.jpg" width="100%" alt="FinAgent 投研工作台，展示 2026 年 12 月 25 日收盘行情及 DeepSeek 解读。点击打开主站。"></a>
 
@@ -98,7 +98,11 @@ pyfinopen → 前复权/特征/PIT → T0 漏斗 → 受约束 Agent → 多空�
 
 ### 在线投研工作台
 
-[打开 FinAgent](https://finagent-desk.vercel.app/)。浏览器从腾讯财经和东方财富获取日线，可用六位代码查询沪深 A 股。研究池包含 30 只股票和 4 个指数。行情可能延迟，页面显示交易日期、来源和收盘状态。网站没有模拟行情、券商接入或下单功能。下文的本地 Python 示例和执行模块独立运行。
+[打开沪深京 A 股行情](https://finagent-desk.vercel.app/)。首页支持按代码、名称或拼音首字母搜索，按交易所、板块和涨跌状态筛选，点击股票查看快照和日线。自选列表存在当前浏览器，CSV 导出包含筛选后的所有页。
+
+- 巨潮资讯提供候选代码，腾讯财经批量报价，缺失或异常时向新浪财经重查。每只股票标明来源及北京时间。无成交和未获报价单列，两者都不参与涨跌统计。候选代码可能尚未上市。
+- 工作日北京时间 09:30 至 16:30，前台行情页每 3 分钟检查一次更新。Vercel 缓存 120 秒。分批采集存在延迟，不提供逐笔行情。工作日 16:23 计划执行[收盘采集](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/quotes.yml)，校验通过后更新 `finagent-market`。上游不可用时保留带日期的快照，缺失数据不作模拟填充。
+- 日线按需加载，优先使用腾讯财经和东方财富，直连失败时尝试 Vercel 中转。研究池外的个股可使用标明“不复权”的新浪日线，并与腾讯报价核对。固定的 [30 只股票和 4 个指数](https://finagent-desk.vercel.app/#desk) 用于评分、回测及收盘研究。网站不接入券商，不支持下单。下文的本地 Python 示例独立运行。
 
 - 评分使用 20 日动量、60 日动量和低波动因子，权重分别为 45%、35% 和 20%。盘中只更新行情，评分仅采用已收盘日线。组合按单股 5%、行业 20% 限制计算研究权重。回测另行验证周频动量策略，固定股票池存在幸存者偏差。
 - 至少需要 24 只股票与指数最近 251 个收盘日对齐。行情不足时暂停展示评分、权重和回测，保留独立查询和标有日期的研究存档。

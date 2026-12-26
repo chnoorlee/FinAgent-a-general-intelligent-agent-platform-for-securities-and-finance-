@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://web.ifzq.gtimg.cn https://push2his.eastmoney.com; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://raw.githubusercontent.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/finagent-market/site/quotes.json https://finagent-desk.vercel.app https://web.ifzq.gtimg.cn https://push2his.eastmoney.com; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
   <meta name="theme-color" content="#09111b">
-  <meta name="description" content="FinAgent 沪深 A 股投研工作台。查询前复权行情、量价评分、组合风险和策略回测，阅读 DeepSeek 收盘解读。">
+  <meta name="description" content="FinAgent 沪深京 A 股行情与投研工作台。查询前复权行情、量价评分、组合风险和策略回测，阅读 DeepSeek 收盘解读。">
   <title>投研工作台 · FinAgent</title>
   <link rel="icon" type="image/svg+xml" href="./brand.svg">
   <link rel="stylesheet" href="./style.css">
@@ -19,7 +19,7 @@
       <a href="#desk" class="brand" aria-label="FinAgent 投研工作台"><img src="./brand.svg" width="35" height="35" alt="">FinAgent</a>
       <div id="sidebar"><nav id="nav" aria-label="投研功能"></nav></div>
       <div class="actions">
-        <button disabled class="search" aria-label="搜索代码、名称或行业" data-action="search"><span data-icon="search"></span><span>搜索股票、代码或行业</span><kbd>/</kbd></button>
+        <button disabled class="search" aria-label="搜索代码、名称或行业" data-action="search"><span data-icon="search"></span><span>股票、代码或拼音</span><kbd>/</kbd></button>
         <a class="icon-only" href="https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-" target="_blank" rel="noopener noreferrer" title="GitHub 仓库" aria-label="GitHub 仓库"><span data-icon="github"></span></a>
         <button class="icon-only" title="切换深浅主题" data-action="theme" aria-label="切换深浅主题"><span data-icon="moon"></span></button>
         <button class="icon-only" data-action="help" aria-label="数据与方法" title="数据与方法"><span data-icon="info"></span></button>
@@ -48,8 +48,8 @@
     </div>
     <main id="content" tabindex="-1">
       <section id="loading" class="market-line">
-        <div><span class="loader" aria-hidden="true"></span><span role="status">正在连接沪深行情</span></div>
-        <div class="load-meter"><progress aria-label="行情核对进度" max="34" value="0"></progress><span>0 / 34</span></div>
+        <div><span class="loader" aria-hidden="true"></span><span role="status">正在载入沪深京行情</span></div>
+        <div class="load-meter" hidden><progress aria-label="行情核对进度" max="34" value="0"></progress><span>0 / 34</span></div>
       </section>
       <noscript>请启用 JavaScript 以查看投研工作台。</noscript>
     </main>

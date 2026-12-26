@@ -4,10 +4,13 @@
 !site/*
 !api/
 !api/brief.mjs
+!api/bars.mjs
+!api/market.mjs
 !tests/
 !tests/*.test.mjs
 !scripts/
 !scripts/check_site.mjs
+!scripts/quote_feed.mjs
 !scripts/market_brief.mjs
 .env*
 **/.env*

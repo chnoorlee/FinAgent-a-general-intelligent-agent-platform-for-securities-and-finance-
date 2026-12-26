@@ -7,7 +7,8 @@
   "git": {
     "deploymentEnabled": {
       "finagent-inference": false,
-      "finagent-reports": false
+      "finagent-reports": false,
+      "finagent-market": false
     }
   },
   "headers": [

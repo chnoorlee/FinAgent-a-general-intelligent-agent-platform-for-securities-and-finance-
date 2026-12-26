@@ -2,13 +2,13 @@
 
 <h1>FinAgent</h1>
 
-A-share dashboard and multi-agent research platform
+Shanghai, Shenzhen and Beijing A-share markets and multi-agent research
 
 <h2><a href="https://finagent-desk.vercel.app/">Open FinAgent · 打开投研工作台 ↗</a></h2>
 
 [finagent-desk.vercel.app](https://finagent-desk.vercel.app/)
 
-[Closing heatmap](https://finagent-desk.vercel.app/#map) · [Stock screener](https://finagent-desk.vercel.app/#screen) · [Daily report](https://finagent-desk.vercel.app/#report) · [GitHub Pages mirror](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)
+[All A shares](https://finagent-desk.vercel.app/#market) · [Research desk](https://finagent-desk.vercel.app/#desk) · [Closing heatmap](https://finagent-desk.vercel.app/#map) · [Stock screener](https://finagent-desk.vercel.app/#screen) · [Daily report](https://finagent-desk.vercel.app/#report) · [GitHub Pages mirror](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)
 
 <a href="https://finagent-desk.vercel.app/"><img src="docs/finagent-preview.jpg" width="100%" alt="FinAgent dashboard preview with A-share quotes and DeepSeek research at the 25 December 2026 close. Open the live site."></a>
 
@@ -100,7 +100,11 @@ Each agent produces structured `SignalObject` payloads with evidence hashes. The
 
 ### Online research dashboard
 
-[Open FinAgent](https://finagent-desk.vercel.app/). The browser requests daily bars directly from Tencent Finance and Eastmoney. Search by six-digit Shanghai or Shenzhen A-share code. The research universe covers 30 stocks and four indices. Quotes may be delayed. The site displays data sources and trading dates, has no simulated price fallback and cannot trade. The Python examples below run separately.
+[Browse Shanghai, Shenzhen and Beijing A shares](https://finagent-desk.vercel.app/). Search by ticker, Chinese name or pinyin initials. Filter by exchange, board and price direction. Open a stock for its quote and daily chart. Watchlists stay in the browser. CSV exports cover all filtered pages.
+
+- CNINFO supplies candidate codes. Tencent Finance supplies batched quotes and Sina Finance fills gaps after validation. Rows show the provider and Beijing time. Zero-turnover observations and missing quotes are separate and excluded from breadth. Candidates may include pending listings.
+- Visible market pages check for updates every three minutes from 09:30 to 16:30 Beijing time on weekdays. Vercel caches snapshots for 120 seconds. Batched prices can lag and are unsuitable for tick-level use. The [closing job](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/quotes.yml) runs on weekdays at 16:23 and updates `finagent-market` after validation. During outages the board retains dated observations and leaves missing values empty.
+- Daily charts use Tencent Finance and Eastmoney on demand, with a Vercel relay after direct failures. Outside the research sample, charts may use explicitly labeled unadjusted Sina bars checked against a Tencent quote. [Research](https://finagent-desk.vercel.app/#desk), backtests and closing notes use a fixed sample of 30 stocks and four indices. The public site cannot trade. The Python examples below run separately.
 
 - Rankings combine 20-day momentum (45%), 60-day momentum (35%) and low volatility (20%) using completed sessions. Research weights are capped at 5% per stock and 20% per industry. The weekly momentum backtest is independent and subject to survivorship bias.
 - Rankings require 24 or more stocks aligned to the index over the last 251 closes. When coverage is insufficient the dashboard retains single-code lookup and a dated archive.

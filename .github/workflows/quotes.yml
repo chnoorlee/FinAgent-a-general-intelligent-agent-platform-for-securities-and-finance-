@@ -1,0 +1,41 @@
+name: FinAgent A-share close
+on:
+  schedule:
+    - cron: '23 8 * * 1-5' # 16:23 Beijing time
+  workflow_dispatch:
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    concurrency:
+      group: closing-quotes
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Read the current publication as data only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/site/quotes.json?ref=finagent-market" > "$RUNNER_TEMP/state.json"
+          jq -er .content "$RUNNER_TEMP/state.json" | base64 --decode > "$RUNNER_TEMP/previous.json"
+      - name: Collect and validate synchronous market coverage
+        run: node scripts/closing_quotes.mjs "$RUNNER_TEMP/previous.json" "$RUNNER_TEMP/new.json"
+      - name: Publish only after a verified advance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ -s "$RUNNER_TEMP/new.json" ]]; then
+            jq -n --rawfile data "$RUNNER_TEMP/new.json" --arg sha "$(jq -er .sha "$RUNNER_TEMP/state.json")" \
+              '{branch:"finagent-market",message:"Refresh verified A-share close",sha:$sha,content:($data|@base64)}' \
+              | gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/site/quotes.json" --input - --silent
+          fi

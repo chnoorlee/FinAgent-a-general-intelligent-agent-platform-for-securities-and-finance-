@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {benchmarks, loadBars, loadMarket, universe} from '../site/market.js'
+import handler from '../api/bars.mjs'
 
 // Transport fixtures only. No test inputs are imported by the public application.
 const series = () => [
@@ -9,7 +10,7 @@ const series = () => [
 ]
 
 function firstSource(id) {
-  const quote = [id.startsWith('sh') ? '1' : '51','平安银行',id.slice(2),'12.06','12.06']
+  const quote = [{sh:'1',sz:'51',bj:'62'}[id.slice(0,2)],'平安银行',id.slice(2),'12.06','12.06']
   quote[30] = '20261225161500'
   return {code:0,data:{[id]:{qfqday:series(),qt:{[id]:quote}}}}
 }
@@ -24,7 +25,8 @@ function useFeed(t, read, clock='2026-12-26T00:00:00Z') {
   return t.mock.method(globalThis,'fetch', async (url, options)=>{
     assert.equal(options.credentials,'omit')
     assert.equal(options.redirect,'error')
-    return {ok:true,json:async()=>read(new URL(url))}
+    await Promise.resolve()
+    return Response.json(await read(new URL(url)))
   })
 }
 
@@ -41,6 +43,11 @@ test('coverage has unique exchange-qualified IDs, shares, dates and source times
   })
   await loadBars('sz000001')
   assert.equal(fetch.mock.callCount(),2)
+})
+
+test('Tencent STAR daily volume already uses shares',async t=>{
+  useFeed(t,()=>firstSource('sh688001'))
+  assert.equal((await loadBars('sh688001')).volume.at(-1),800925)
 })
 
 test('a stale primary quote or invalid response triggers an independent checked feed', async t=>{
@@ -181,6 +188,173 @@ test('an expired request budget marks every unrequested quote unavailable',async
   assert.equal(market.stocks.length + market.indices.length,0)
   assert.equal(fetch.mock.callCount(),10)
 })
+async function requestBars(query,method='GET') {
+  const req={method,url:'/api/bars'+query,headers:{authorization:'private'}}
+  const res={headers:{},setHeader(key,value){this.headers[key.toLowerCase()]=value},end(body){this.body=body}}
+  await handler(req,res)
+  return res
+}
+
+function useBrowser(t,hostname) {
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'window')
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{location:{hostname,origin:'https://'+hostname}}})
+  t.after(()=>{
+    if(descriptor)Object.defineProperty(globalThis,'window',descriptor)
+    else delete globalThis.window
+  })
+}
+
+test('Beijing bars require the correct exchange on either upstream',async t=>{
+  const id='bj920002'
+  const primary=firstSource(id)
+  const secondary=secondSource()
+  secondary.data.code=id.slice(2)
+  let secid
+  const fetch=useFeed(t,url=>{
+    if(url.hostname==='web.ifzq.gtimg.cn')return primary
+    secid=url.searchParams.get('secid')
+    return secondary
+  })
+  assert.equal((await loadBars(id)).source,'腾讯财经')
+  primary.data[id].qt[id][0]='51'
+  assert.equal((await loadBars(id)).source,'东方财富')
+  assert.equal(secid,'0.920002')
+  secondary.data.market=1
+  await assert.rejects(loadBars(id))
+  assert.equal(fetch.mock.callCount(),7)
+})
+
+test('unadjusted fallback checks ticker, date and prices, preserves shares and excludes research',async t=>{
+  const id='bj920002'
+  const daily=series().map(([day,open,close,high,low])=>({day,open,close,high,low,volume:'1424316'}))
+  const qt=firstSource(id).data[id].qt[id]
+  qt[1]='Test'
+  qt[5]='12.05'
+  let symbol=id, requests=0
+  t.mock.method(Date,'now',()=>Date.parse('2026-12-26T00:00:00Z'))
+  t.mock.method(globalThis,'fetch',async url=>{
+    const {hostname}=new URL(url)
+    if(hostname==='quotes.sina.cn'){
+      requests++
+      return Response.json(daily)
+    }
+    if(hostname==='qt.gtimg.cn')return new Response('v_'+symbol+'="'+qt.join('~')+'";')
+    return new Response(null,{status:503})
+  })
+  await assert.rejects(loadBars('sz000001'))
+  await assert.rejects(loadBars('sh000001'))
+  assert.equal(requests,0)
+  const bars=await loadBars(id)
+  assert.equal(bars.adjusted,false)
+  assert.equal(bars.asOf,'2026-12-25')
+  assert.equal(bars.change,0)
+  assert.equal(bars.volume.at(-1),1424316)
+  const result=await requestBars('?id='+id)
+  assert.equal(JSON.parse(result.body).adjusted,false)
+  symbol='bj920001'
+  await assert.rejects(loadBars(id))
+  symbol=id
+  for(const [key,value] of [[2,'920001'],[3,'12.11'],[5,'12.01'],[30,'20261224161500']]){
+    const original=qt[key]
+    qt[key]=value
+    await assert.rejects(loadBars(id))
+    qt[key]=original
+  }
+})
+
+test('bars endpoint never accepts extra parameters, legacy Beijing IDs or other exchanges',async t=>{
+  const fetch=useFeed(t,()=>firstSource('sz000001'))
+  for(const invalid of ['', '?id=bj830799','?id=bj929000','?id=sz920002','?id=sh999999','?id=sh689009',
+    '?id=sz000001&id=sh600519','?id=sz000001&a=1','?id=sz%3000001','?url=example']) {
+    const bad=await requestBars(invalid)
+    assert.equal(bad.statusCode,400)
+    assert.equal(bad.headers['cache-control'],'no-store')
+  }
+  const post=await requestBars('?id=sz000001','POST')
+  assert.equal(post.statusCode,405)
+  assert.equal(post.headers.allow,'GET, HEAD')
+  assert.equal(fetch.mock.callCount(),0)
+})
+
+test('cached records only contain validated columns and never leak request headers',async t=>{
+  const primary=firstSource('sz000001')
+  primary.data.sz000001.qfqday[0].push('extra')
+  const fetch=useFeed(t,()=>primary)
+  const response=await requestBars('?id=sz000001')
+  assert.equal(response.statusCode,200)
+  assert.equal(response.headers['access-control-allow-origin'],'https://chnoorlee.github.io')
+  assert.equal(response.headers['x-finagent-date'],'2026-12-25')
+  assert.match(response.headers['vercel-cdn-cache-control'],/s-maxage=120/)
+  assert.deepEqual(JSON.parse(response.body),{
+    id:'sz000001',name:'平安银行',source:'腾讯财经',previous:12.06,price:12.06,
+    rows:series(),stamp:'2026-12-25 16:15:00',partial:false
+  })
+  assert.equal(fetch.mock.calls[0].arguments[1].headers,undefined)
+  const head=await requestBars('?id=sz000001','HEAD')
+  assert.deepEqual(head.headers,response.headers)
+  assert.equal(head.body,undefined)
+  primary.data.sz000001.qt.sz000001[30]='20261225103500'
+  Date.now.mock.mockImplementation(()=>Date.parse('2026-12-25T02:36:00Z'))
+  const intraday=await requestBars('?id=sz000001')
+  assert.equal(JSON.parse(intraday.body).partial,true)
+  assert.equal(intraday.headers['vercel-cdn-cache-control'],'public, s-maxage=30')
+})
+
+test('a relay request cannot recurse or cache oversized and invalid responses',async t=>{
+  useBrowser(t,'finagent-desk.vercel.app')
+  t.mock.method(Date,'now',()=>Date.parse('2026-12-26T00:00:00Z'))
+  const fetch=t.mock.method(globalThis,'fetch',async()=>Response.json({...firstSource('sz000001'),other:' '.repeat(262144)}))
+  const response=await requestBars('?id=sz000001')
+  assert.equal(response.statusCode,503)
+  assert.equal(response.headers['cache-control'],'no-store')
+  assert.equal(fetch.mock.callCount(),2)
+})
+
+test('Pages uses the hosted fallback and rechecks the ID, close, range and partial flag',async t=>{
+  useBrowser(t,'chnoorlee.github.io')
+  const browser=await import('../site/market.js?pages')
+  const query='?id=sz000001'
+  let reply
+  const fetch=useFeed(t,url=>{
+    if(!reply)return firstSource('sz000001')
+    if(url.href==='https://finagent-desk.vercel.app/api/bars'+query)return reply
+    throw new Error('upstream unreachable')
+  })
+  const good=JSON.parse((await requestBars(query)).body)
+  reply=good
+  const value=await browser.loadBars('sz000001')
+  assert.equal(value.source,'腾讯财经')
+  assert.equal(value.asOf,good.stamp)
+  assert.equal(fetch.mock.callCount(),4)
+  const rows=series()
+  rows[1][3]='1'
+  for(reply of [{...good,id:'sh000001'},{...good,price:2},{...good,rows},{...good,partial:true}]) {
+    await assert.rejects(browser.loadBars('sz000001'))
+  }
+  // The two broken direct routes pause after the second failed attempt.
+  assert.equal(fetch.mock.callCount(),10)
+})
+
+test('same-origin backup restores the pool after a bounded number of direct failures',async t=>{
+  useBrowser(t,'finagent-desk.vercel.app')
+  const browser=await import('../site/market.js?origin')
+  let retries=0
+  const fetch=useFeed(t,url=>{
+    if(url.origin!==window.location.origin) {
+      retries++
+      throw new Error('disconnected')
+    }
+    assert.equal(url.pathname,'/api/bars')
+    return {id:url.searchParams.get('id'),source:'东方财富',name:'示例',rows:series(),previous:12.06,partial:false}
+  })
+  const market=await browser.loadMarket()
+  assert.deepEqual(market.failed,[])
+  assert.equal(market.stocks.length,universe.length)
+  assert.equal(market.indices.length,benchmarks.length)
+  assert.ok(retries<=10)
+  assert.equal(fetch.mock.callCount(),34+retries)
+})
+
 test('respect concurrent rate limits and keep the longer pause on reload',async t=>{
   const calls=[]
   const now=Date.parse('2026-12-26T01:00:00Z')

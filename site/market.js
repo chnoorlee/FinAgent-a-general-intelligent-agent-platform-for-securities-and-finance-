@@ -1,3 +1,5 @@
+import {stockCode,ticker} from './quotes.js'
+
 // Fixed research coverage, not an exchange index or recommendation list.
 export const universe = [
   ['sh600519','食品饮料','贵州茅台'], ['sz000858','食品饮料','五粮液'], ['sh600887','食品饮料','伊利股份'],
@@ -20,20 +22,31 @@ const history = 520
 const dayMs = 86_400_000
 const pending = new Map()
 const isBenchmark = id => benchmarks.some(item => item.id === id)
-const isStock = id => /^(?:sh(?:60|68)|sz(?:00|30))\d{4}$/.test(id)
+const isStock = id => stockCode.test(id.slice(2)) && ticker(id.slice(2))===id
+export const isSupportedTicker = id => typeof id==='string' && (isBenchmark(id) || isStock(id))
+const exchangeCodes = {sh:'1', sz:'51', bj:'62'}
+const rawSource='新浪财经 / 腾讯财经'
+const canUseRaw = id => isStock(id) && !universe.some(item=>item.id===id)
 
 function check(ok) {
   if (!ok) throw new Error('行情校验未通过')
 }
 
 function decimal(value) {
-  check(typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value))
+  check(typeof value === 'string' && value.length<=24 && /^-?\d+(\.\d+)?$/.test(value))
   const n = Number(value)
   check(Number.isFinite(n))
   return n
 }
 
-function readSeries(id, source, rawName, rows, previous, stamp) {
+function readSeries(id, record) {
+  const {source,name:rawName,rows,previous,stamp,price}=record
+  const raw=source===rawSource
+  check(record.id===id && (source==='腾讯财经' || source==='东方财富' || (raw && canUseRaw(id))))
+  if(source==='腾讯财经' || raw) {
+    check(typeof stamp==='string' && /^20\d\d-\d\d-\d\d (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(stamp))
+    check(Number.isFinite(price) && price>0)
+  } else check(stamp===undefined && price===undefined)
   check(typeof rawName === 'string' && Array.isArray(rows) && rows.length >= 2 && rows.length <= history)
   const name = rawName.normalize('NFKC').replace(/\s/g, '')
   check(/^[\p{Script=Han}A-Za-z0-9*][\p{Script=Han}A-Za-z0-9*.-]{0,23}$/u.test(name))
@@ -47,9 +60,10 @@ function readSeries(id, source, rawName, rows, previous, stamp) {
     check(session.getUTCDay() % 6 !== 0 && session.toISOString().slice(0,10) === date)
     const [open, price, high, low, lots] = row.slice(1,6).map(decimal)
     check(low > 0 && low <= Math.min(price,open) && high >= Math.max(price,open))
-    // Both daily-bar feeds report volume in lots, the UI and research metrics use shares.
-    const shares = Math.round(lots * 100)
-    check(shares >= 0 && Number.isSafeInteger(shares) && Math.abs(shares - lots * 100) < 1e-5)
+    // Tencent STAR bars and Sina report shares. Other bar series use lots.
+    const exact = raw || (source==='腾讯财经'&&id.startsWith('sh688')) ? lots : lots * 100
+    const shares = Math.round(exact)
+    check(shares >= 0 && Number.isSafeInteger(shares) && Math.abs(shares - exact) < 1e-5)
     dates.push(date)
     opens.push(open)
     highs.push(high)
@@ -66,7 +80,7 @@ function readSeries(id, source, rawName, rows, previous, stamp) {
   const clock = now.slice(11,16)
   // Absolute sanity limit across Spring Festival. The portfolio separately aligns sessions.
   check(day <= today && Date.parse(today) - Date.parse(day) <= 14 * dayMs)
-  const asOf = stamp || day
+  let asOf = stamp || day
   check(asOf.startsWith(day) && previous > 0 && Number.isFinite(previous))
   if (stamp) check(Date.parse(stamp.replace(' ','T')+'+08:00') <= Date.now() + 300_000)
   check(day !== today || clock >= '09:25')
@@ -76,23 +90,54 @@ function readSeries(id, source, rawName, rows, previous, stamp) {
   const beforeClose = stamp && stamp.slice(11,16) < '15:00'
   check(!beforeClose || settling)
   const partial = stamp ? day === today && (clock < '15:00' || beforeClose) : settling
+  if (stamp && Math.abs(close.at(-1)-price)>=.0051) {
+    // Intraday snapshots can refresh ahead of the bar. Only the session date is known.
+    check(partial)
+    asOf=day
+  }
   const change = close.at(-1) / previous - 1
   check(Number.isFinite(change))
-  return {id,name,source,dates,opens,highs,lows,close,volume,asOf,partial,change}
+  const result={id,name,source,dates,opens,highs,lows,close,volume,asOf,partial,change}
+  if(raw){
+    // Sina's series has no code or update time. Match its session and opening
+    // print against the named quote, and only show the date on the series.
+    check(Number.isFinite(record.open) && Math.abs(opens.at(-1)-record.open)<.0051)
+    result.adjusted=false
+    result.asOf=day
+  }
+  return result
 }
 
 const pausedUntil=new Map()
+const failures=new Map()
 function cooldown(origin) {
   let saved=0
   try {saved=Number(globalThis.sessionStorage?.getItem('finagent.retry.'+origin))||0}
   catch { /* Storage can be disabled. Maintain an in-memory limit. */ }
   return Math.max(pausedUntil.get(origin)||0,saved)
 }
-async function json(url) {
+async function readBody(response,encoding) {
+  const reader=response.body.getReader()
+  const decoder=new TextDecoder(encoding,{fatal:true})
+  let bytes=0, text=''
+  try {
+    while(true) {
+      const {done,value}=await reader.read()
+      if(done)break
+      bytes+=value.byteLength
+      check(bytes<=256*1024)
+      text+=decoder.decode(value,{stream:true})
+    }
+    return text+decoder.decode()
+  } finally {
+    await reader.cancel().catch(()=>{})
+  }
+}
+async function get(url,{hosted=false,encoding='utf-8',timeout=2500}={}) {
   const origin=new URL(url).origin
   check(cooldown(origin)<=Date.now())
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 6000)
+  const timer = setTimeout(() => controller.abort(), timeout)
   try {
     const response = await fetch(url, {
       signal:controller.signal, credentials:'omit', cache:'no-store', redirect:'error', referrerPolicy:'no-referrer'
@@ -105,33 +150,44 @@ async function json(url) {
       try {globalThis.sessionStorage?.setItem('finagent.retry.'+origin,String(deadline))}
       catch { /* The in-memory pause is already active. */ }
     }
-    check(response.ok)
-    return await response.json()
+    if(!response.ok){
+      await response.body?.cancel()
+      throw new Error('行情源未响应')
+    }
+    const text=await readBody(response,encoding)
+    const payload=encoding==='utf-8'?JSON.parse(text):text
+    failures.delete(origin)
+    return payload
+  } catch(error) {
+    // Quiet a broken browser route without penalizing a single missing ticker.
+    // Keep a longer upstream Retry-After and never blacklist a server region.
+    if(typeof window!=='undefined' && !hosted){
+      const count=(failures.get(origin)||0)+1
+      failures.set(origin,count)
+      if(count>=2) pausedUntil.set(origin,Math.max(cooldown(origin),Date.now()+30000))
+    }
+    throw error
   } finally {
     clearTimeout(timer)
   }
 }
 
-async function tencent(id) {
-  const result = await json('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+id+',day,,,'+history+',qfq')
-  const item = result.data?.[id]
-  const qt = item?.qt?.[id]
-  check(result.code === 0 && Array.isArray(qt) && qt[2] === id.slice(2))
-  check(qt[0] === (id.startsWith('sh') ? '1' : '51'))
+function verifiedQuote(id,qt) {
+  check(Array.isArray(qt) && qt[2] === id.slice(2))
+  check(qt[0] === exchangeCodes[id.slice(0,2)])
   const stamp = qt[30]
   check(typeof stamp === 'string' && /^\d{8}(?:[01]\d|2[0-3])[0-5]\d[0-5]\d$/.test(stamp))
   const time = stamp.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)$/, '$1-$2-$3 $4:$5:$6')
+  return {id,name:qt[1],previous:decimal(qt[4]),stamp:time,price:decimal(qt[3])}
+}
+
+async function tencent(id) {
+  const result = await get('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+id+',day,,,'+history+',qfq')
+  const item = result.data?.[id]
+  check(result.code===0 && item)
   // Tencent returns "day" instead of "qfqday" for indices and periods with no adjustment.
   const rows = item.qfqday ?? item.day
-  const data = readSeries(id, '腾讯财经', qt[1], rows, decimal(qt[4]), time)
-  const price = decimal(qt[3])
-  check(price > 0)
-  if (Math.abs(data.close.at(-1) - price) >= .0051) {
-    // Intraday snapshots can refresh ahead of the bar. Only the session date is known.
-    check(data.partial)
-    data.asOf = data.dates.at(-1)
-  }
-  return data
+  return {...verifiedQuote(id,item.qt?.[id]),source:'腾讯财经',rows}
 }
 
 async function eastmoney(id) {
@@ -139,23 +195,71 @@ async function eastmoney(id) {
   const url = 'https://push2his.eastmoney.com/api/qt/stock/kline/get?secid='+market+'.'+id.slice(2)
     +'&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61'
     +'&klt=101&fqt=1&end=20500101&lmt='+history
-  const {rc,data} = await json(url)
+  const {rc,data} = await get(url)
   check(rc === 0 && data?.market === market && data.code === id.slice(2) && Array.isArray(data.klines))
   const rows = data.klines.map(line=>line.split(','))
   const last = rows.at(-1)
   const previous = decimal(last[2]) - decimal(last[9])
-  return readSeries(id, '东方财富', data.name, rows, previous)
+  return {id,source:'东方财富',name:data.name,rows,previous}
 }
 
-export function loadBars(id, preferBackup=false) {
-  if (typeof id !== 'string' || !(isBenchmark(id) || isStock(id))) {
-    return Promise.reject(new Error('不支持的证券代码'))
+// Last-resort unadjusted bars for individual charts only. A quote from the
+// same session supplies the exchange, ticker, name and ex-rights reference.
+async function unadjusted(id) {
+  const [daily,quote]=await Promise.all([
+    get('https://quotes.sina.cn/cn/api/json_v2.php/CN_MarketDataService.getKLineData?symbol='+id+'&scale=240&ma=no&datalen='+history),
+    get('https://qt.gtimg.cn/q='+id,{encoding:'gb18030'})
+  ])
+  check(Array.isArray(daily) && daily.length<=history)
+  const match=/^v_([a-z]{2}\d{6})="([^"\r\n]+)";$/.exec(quote.trim())
+  check(match?.[1]===id)
+  const qt=match[2].split('~')
+  const rows=daily.map(item=>[item.day,item.open,item.close,item.high,item.low,item.volume])
+  return {...verifiedQuote(id,qt),source:rawSource,rows,open:decimal(qt[5])}
+}
+
+function relay(id) {
+  const origin=window.location.hostname==='chnoorlee.github.io'
+    ? 'https://finagent-desk.vercel.app' : window.location.origin
+  return get(origin+'/api/bars?id='+id,{hosted:true,timeout:9000})
+}
+
+async function fetchSeries(id, preferBackup, browser) {
+  const feeds=preferBackup ? [eastmoney,tencent] : [tencent,eastmoney]
+  if(browser)feeds.push(relay)
+  else if(canUseRaw(id))feeds.push(unadjusted)
+  for(const feed of feeds) {
+    try {
+      const record=await feed(id)
+      const bars=readSeries(id,record)
+      // A cached partial session must never mature into a close on the client.
+      if(feed===relay)check(bars.partial===record.partial)
+      return {record,bars}
+    } catch {
+      // Each route must supply a complete, independently verified series.
+    }
   }
-  if (!pending.has(id)) {
-    const [primary,other]=preferBackup ? [eastmoney,tencent] : [tencent,eastmoney]
-    pending.set(id, primary(id).catch(() => other(id)).finally(() => pending.delete(id)))
+  throw new Error('无法取得有效日线')
+}
+
+function requestSeries(id,preferBackup,browser) {
+  if(!isSupportedTicker(id))throw new Error('不支持的证券代码')
+  const key=browser?'browser:'+id:id
+  if(!pending.has(key)) {
+    pending.set(key,fetchSeries(id,preferBackup,browser).finally(()=>pending.delete(key)))
   }
-  return pending.get(id)
+  return pending.get(key)
+}
+
+// The server can only use upstream providers. Forward the verified six columns
+// and original quote fields needed to re-run the same checks in the browser.
+export async function barsForCache(id) {
+  const {record,bars}=await requestSeries(id,false,false)
+  return {...record,name:bars.name,rows:record.rows.map(row=>row.slice(0,6)),partial:bars.partial,adjusted:bars.adjusted}
+}
+
+export async function loadBars(id, preferBackup=false) {
+  return (await requestSeries(id,preferBackup,typeof window!=='undefined')).bars
 }
 
 export async function loadMarket({progress,queueMs=12000,spacing=0}={}) {
