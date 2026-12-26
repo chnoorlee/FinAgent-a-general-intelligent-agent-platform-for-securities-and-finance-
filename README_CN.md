@@ -8,7 +8,7 @@
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-Proprietary-red)](#许可与免责声明)
 
-**[在线投研工作台 · 沪深 A 股行情与 DeepSeek 收盘解读](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)**
+**[在线投研工作台 · 沪深 A 股行情与 DeepSeek 收盘解读](https://finagent-desk.vercel.app/)** · [GitHub Pages 备用站](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)
 
 [English](README.md) | 简体中文
 
@@ -92,13 +92,21 @@ pyfinopen → 前复权/特征/PIT → T0 漏斗 → 受约束 Agent → 多空�
 
 ### 在线投研工作台
 
-[打开 FinAgent](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)。浏览器从腾讯财经和东方财富获取日线，可用六位代码查询沪深 A 股。研究池包含 30 只股票和 4 个指数。行情可能延迟，页面显示交易日期、来源和收盘状态。网站没有模拟行情、券商接入或下单功能。下文的本地 Python 示例和执行模块独立运行。
+[打开 FinAgent](https://finagent-desk.vercel.app/)。浏览器从腾讯财经和东方财富获取日线，可用六位代码查询沪深 A 股。研究池包含 30 只股票和 4 个指数。行情可能延迟，页面显示交易日期、来源和收盘状态。网站没有模拟行情、券商接入或下单功能。下文的本地 Python 示例和执行模块独立运行。
 
 - 评分使用 20 日动量、60 日动量和低波动因子，权重分别为 45%、35% 和 20%。盘中只更新行情，评分仅采用已收盘日线。组合按单股 5%、行业 20% 限制计算研究权重。回测另行验证周频动量策略，固定股票池存在幸存者偏差。
 - 至少需要 24 只股票与指数最近 251 个收盘日对齐。行情不足时暂停展示评分、权重和回测，保留独立查询和标有日期的研究存档。
 - 每周一至五北京时间 16:37 计划运行 [收盘任务](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/brief.yml)。DeepSeek Flash 仅读取匿名量价指标，不接收自选、交易账户或原始行情。每个新交易日批量生成一次，最多尝试两次，按 API 实际用量计费。核对交易日和输入指标后才展示对应解读。AI 可能出错，不提供即时问答或投资建议。
 - 模型凭据仅供 `finagent-model` 环境的受保护分支 `finagent-inference` 使用。修改生成逻辑时须单独审核并同步该分支。每日结果写入 `finagent-reports`，由主分支工作流验证后发布。公开页面使用白名单打包，未附带行情历史库或密钥。
 - 网站供研究验证。收费运营和行情再分发需要单独核实授权、合规要求与托管条件。详见 [GitHub Pages 限制](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) 和 [上交所交易规则](https://www.sse.com.cn/lawandrules/sselawsrules2025/trade/universal/c/c_20260424_10816492.shtml)。
+
+#### 发布和更新
+
+- [Vercel 主站](https://finagent-desk.vercel.app/)托管公开工作台和[收盘报告接口](https://finagent-desk.vercel.app/api/brief)。可在价格走势与日 K 线之间切换，在[收盘全景](https://finagent-desk.vercel.app/#map)按 20 日或 60 日涨跌查看热力图，点开个股核对模型解读与当时的输入指标。
+- 这份本机仓库已设置 `git config --local core.hooksPath .githooks`。其他克隆可在检查已有钩子后用同一命令启用。正常提交到 `main` 时，提交后钩子执行网站测试、发布目录和远端检查，通过后自动推送该提交。它不会暂存文件。设置 `FINAGENT_SKIP_PUSH=1` 可跳过一次。若检查或网络失败，提交保留在本机，修复后可再次提交，或核查待推历史后手动推送。
+- GitHub 的 `main` 更新会触发 Vercel 生产构建。构建重新运行 Node 测试并核对发布文件清单，成功后才切换主站。GitHub Actions 独立验证 Python 和网站并更新备用站。在 [浏览器检查](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/pages-check.yml) 中选择 `vercel` 或 `pages` 可验证真实行情、日报和移动端。
+- Vercel 接口从固定报告分支读取收盘解读，校验格式、日期和股票范围，缓存 5 分钟。获取失败时可回退至带日期的随站存档。页面在行情核对完成前会显示存档。DeepSeek 定时任务与密钥保留在受保护的 GitHub 环境中。Vercel 不对外提供券商、实盘审批、下单或本机数据库访问。
+- 目前使用 Vercel Hobby，仅限个人或非商业用途。参见 [Vercel 服务条款](https://vercel.com/legal/terms)。
 
 运行 `python -m http.server 8000 --bind 127.0.0.1 --directory site` 即可[本地预览](http://127.0.0.1:8000/)。使用 Node 24 运行 `node --test tests/*.test.mjs` 验证网站。离线测试中的行情夹具不会进入发布目录。
 
