@@ -2,13 +2,13 @@
 
 <div align="center">
 
-**机构级 A 股多智能体平台 · 选股、研究、风控与执行一体化**
+**A 股投研工作台与多智能体研究平台**
 
 [![CI](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml/badge.svg)](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-Proprietary-red)](#许可与免责声明)
 
-**[在线体验投研工作台 · 合成数据](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)**
+**[在线投研工作台 · 沪深 A 股行情与 DeepSeek 收盘解读](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)**
 
 [English](README.md) | 简体中文
 
@@ -90,13 +90,17 @@ pyfinopen → 前复权/特征/PIT → T0 漏斗 → 受约束 Agent → 多空�
 
 ## 快速开始
 
-### 网页演示
+### 在线投研工作台
 
-[打开投研工作台](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)，从标的的综合评分查看技术面、基本面和情绪信号。网页只读取合成数据快照，不提供实时行情，也无法连接交易账户或下单。策略回测单独评估周频动量策略，不能用它推断当日多智能体组合的历史收益。
+[打开 FinAgent](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)。浏览器从腾讯财经和东方财富获取日线，可用六位代码查询沪深 A 股。研究池包含 30 只股票和 4 个指数。行情可能延迟，页面显示交易日期、来源和收盘状态。网站没有模拟行情、券商接入或下单功能。下文的本地 Python 示例和执行模块独立运行。
 
-在仓库根目录运行 `python -m http.server 8000 --bind 127.0.0.1 --directory site`，然后访问 [本地预览](http://127.0.0.1:8000/)。预览使用已提交的快照，无需安装前端依赖。
+- 评分使用 20 日动量、60 日动量和低波动因子，权重分别为 45%、35% 和 20%。盘中只更新行情，评分仅采用已收盘日线。组合按单股 5%、行业 20% 限制计算研究权重。回测另行验证周频动量策略，固定股票池存在幸存者偏差。
+- 至少需要 24 只股票与指数最近 251 个收盘日对齐。行情不足时暂停展示评分、权重和回测，保留独立查询和标有日期的研究存档。
+- 每周一至五北京时间 16:37 计划运行 [收盘任务](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/brief.yml)。DeepSeek Flash 仅读取匿名量价指标，不接收自选、交易账户或原始行情。每个新交易日批量生成一次，最多尝试两次，按 API 实际用量计费。核对交易日和输入指标后才展示对应解读。AI 可能出错，不提供即时问答或投资建议。
+- 模型凭据仅供 `finagent-model` 环境的受保护分支 `finagent-inference` 使用。修改生成逻辑时须单独审核并同步该分支。每日结果写入 `finagent-reports`，由主分支工作流验证后发布。公开页面使用白名单打包，未附带行情历史库或密钥。
+- 网站供研究验证。收费运营和行情再分发需要单独核实授权、合规要求与托管条件。详见 [GitHub Pages 限制](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) 和 [上交所交易规则](https://www.sse.com.cn/lawandrules/sselawsrules2025/trade/universal/c/c_20260424_10816492.shtml)。
 
-如需更新快照，在已安装项目依赖的 Python 环境中运行 `python -m scripts.export_pages`。脚本会使用独立的内存数据库生成 `site/snapshot.json`。将更新提交到 `main` 后，CI 会校验快照的可复现性，通过全部检查后自动发布静态文件。
+运行 `python -m http.server 8000 --bind 127.0.0.1 --directory site` 即可[本地预览](http://127.0.0.1:8000/)。使用 Node 24 运行 `node --test tests/*.test.mjs` 验证网站。离线测试中的行情夹具不会进入发布目录。
 
 ### 环境要求
 

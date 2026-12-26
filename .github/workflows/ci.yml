@@ -2,6 +2,7 @@ name: FinAgent quality gates
 
 on:
   push:
+    branches-ignore: [finagent-inference, finagent-reports]
   pull_request:
   workflow_dispatch:
 
@@ -16,6 +17,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -37,21 +42,30 @@ jobs:
       - name: Unit and integration tests
         run: |
           python -m pytest -q
-          node --test tests/site.test.mjs
+          node --test tests/*.test.mjs
       - name: Production image build gate
         run: docker build --pull=false -t finagent-mvp:ci .
-      - name: Validate and stage only public demo files
+      - name: Validate and stage only public research files
         shell: bash
         run: |
           set -euo pipefail
           mkdir "$RUNNER_TEMP/pages"
-          for file in index.html style.css app.js ui.js chart.js views.js brand.svg snapshot.json; do
+          for file in index.html style.css app.js ui.js chart.js views.js brand.svg market.js research.js brief.js brief.json; do
             test -f "site/$file" && test ! -L "site/$file" || exit 1
             if [[ "$file" == *.js ]]; then
               node --input-type=module --check < "site/$file"
             fi
             cp "site/$file" "$RUNNER_TEMP/pages/"
           done
+          node scripts/stage_brief.mjs site/brief.json "$RUNNER_TEMP/pages/brief.json"
+      - name: Use the latest validated closing report
+        if: github.repository == 'chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/site/brief.json?ref=finagent-reports" > "$RUNNER_TEMP/latest.json"
+          node scripts/stage_brief.mjs "$RUNNER_TEMP/latest.json" "$RUNNER_TEMP/pages/brief.json"
       - name: Upload verified Pages artifact
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1

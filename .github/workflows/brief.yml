@@ -1,0 +1,71 @@
+name: FinAgent closing research
+on:
+  schedule:
+    - cron: '37 8 * * 1-5' # 16:37 Asia/Shanghai
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  request:
+    if: github.repository == 'chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-' && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch on the protected inference branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run brief.yml --repo "$GITHUB_REPOSITORY" --ref finagent-inference
+
+  generate:
+    if: >-
+      github.repository == 'chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-' &&
+      github.ref == 'refs/heads/finagent-inference' && github.event_name == 'workflow_dispatch' &&
+      (github.actor == github.repository_owner || github.actor == 'github-actions[bot]') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'github-actions[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    environment: finagent-model
+    concurrency:
+      group: finagent-inference
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Read previous publication as data only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/site/brief.json?ref=finagent-reports" > "$RUNNER_TEMP/meta.json"
+          jq -er .content "$RUNNER_TEMP/meta.json" | base64 --decode > "$RUNNER_TEMP/previous.json"
+      - name: Verify quotes and generate one closing brief per trading date
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: node scripts/market_brief.mjs "$RUNNER_TEMP/brief.json" "$RUNNER_TEMP/previous.json"
+      - name: Publish data only and request verified Pages deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ ! -s "$RUNNER_TEMP/brief.json" ]]; then
+            # A previous write may have succeeded while the site deployment failed.
+            published=$(curl -fsS --max-time 15 'https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/brief.json' | jq -r .date || true)
+            if [[ "$published" != "$(jq -r .date "$RUNNER_TEMP/previous.json")" ]]; then
+              gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main
+            fi
+            exit 0
+          fi
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/site/brief.json" \
+            -f branch=finagent-reports -f message="Refresh closing research" \
+            -f sha="$(jq -er .sha "$RUNNER_TEMP/meta.json")" \
+            -f content="$(base64 -w0 "$RUNNER_TEMP/brief.json")" --silent
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref main

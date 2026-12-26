@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import {benchmarks, loadBars, loadMarket, universe} from '../site/market.js'
+
+// Transport fixtures only. No test inputs are imported by the public application.
+const series = () => [
+  ['2026-12-24','12.1','12.06','12.15','12.01','837894'],
+  ['2026-12-25','12.05','12.06','12.13','12.01','800925']
+]
+
+function firstSource(id) {
+  const quote = [id.startsWith('sh') ? '1' : '51','平安银行',id.slice(2),'12.06','12.06']
+  quote[30] = '20261225161500'
+  return {code:0,data:{[id]:{qfqday:series(),qt:{[id]:quote}}}}
+}
+
+function secondSource() {
+  const klines = series().map(row=>row.join(',')+',968212327.33,1.00,0.00,0.00,0.41')
+  return {rc:0,data:{market:0,code:'000001',name:'平安银行',klines}}
+}
+
+function useFeed(t, read, clock='2026-12-26T00:00:00Z') {
+  t.mock.method(Date, 'now', () => Date.parse(clock))
+  return t.mock.method(globalThis,'fetch', async (url, options)=>{
+    assert.equal(options.credentials,'omit')
+    assert.equal(options.redirect,'error')
+    return {ok:true,json:async()=>read(new URL(url))}
+  })
+}
+
+test('coverage has unique exchange-qualified IDs, shares, dates and source timestamps',async t=>{
+  assert.equal(new Set([...universe,...benchmarks].map(s=>s.id)).size,34)
+  const fetch = useFeed(t,()=>firstSource('sz000001'))
+  const [data,other] = await Promise.all([loadBars('sz000001'),loadBars('sz000001')])
+  assert.equal(fetch.mock.callCount(),1)
+  assert.equal(data,other)
+  assert.deepEqual(data,{
+    id:'sz000001',name:'平安银行',source:'腾讯财经',dates:['2026-12-24','2026-12-25'],
+    close:[12.06,12.06],volume:[83789400,80092500],asOf:'2026-12-25 16:15:00',partial:false,change:0
+  })
+  await loadBars('sz000001')
+  assert.equal(fetch.mock.callCount(),2)
+})
+
+test('a stale primary quote or invalid response triggers an independent checked feed', async t=>{
+  const primary = firstSource('sz000001')
+  primary.data.sz000001.qt.sz000001[30]='20261224151500'
+  const secondary = secondSource()
+  useFeed(t,url=>url.hostname==='web.ifzq.gtimg.cn'?primary:secondary)
+  const data = await loadBars('sz000001')
+  assert.equal(data.source,'东方财富')
+  assert.equal(data.asOf,'2026-12-25')
+  assert.equal(data.volume.at(-1),80092500)
+  assert.equal(data.change,0)
+  secondary.data.market = 1
+  await assert.rejects(loadBars('sz000001'))
+})
+
+test('invalid identifiers, dates, prices and malformed payloads never produce a quote', async t=>{
+  const payload=firstSource('sz000001')
+  const fetch = useFeed(t,url=>url.hostname==='web.ifzq.gtimg.cn'?payload:{rc:1})
+  for (const invalid of [null,'sh000001?x','sz600519','sz000001,day','sz000001/','000001']) {
+    await assert.rejects(loadBars(invalid))
+  }
+  assert.equal(fetch.mock.callCount(),0)
+  for (const [col,invalid] of [[0,'2026-12-24'],[0,'2026-12-28'],[1,''],[2,'13.99'],[3,'NaN'],[4,'-1'],[5,'0']]) {
+    const rows=series()
+    rows[1][col]=invalid
+    payload.data.sz000001.qfqday = rows
+    await assert.rejects(loadBars('sz000001'))
+  }
+})
+
+test('calendar and intraday guards use Shanghai time',async t=>{
+  const primary = firstSource('sz000001')
+  primary.data.sz000001.qt.sz000001[30]='20261225103500'
+  useFeed(t,()=>primary,'2026-12-25T02:36:00Z')
+  assert.equal((await loadBars('sz000001')).partial,true)
+  Date.now.mock.mockImplementation(()=>Date.parse('2027-01-11T00:00:00Z'))
+  await assert.rejects(loadBars('sz000001'))
+})
+
+test('an intraday bar never borrows a newer quote timestamp when prices disagree', async t=>{
+  const primary=firstSource('sz000001')
+  const quote=primary.data.sz000001.qt.sz000001
+  quote[30]='20261225103500'
+  useFeed(t,()=>primary,'2026-12-25T02:36:00Z')
+  assert.equal((await loadBars('sz000001')).asOf,'2026-12-25 10:35:00')
+  quote[3]='12.07'
+  const bar=await loadBars('sz000001')
+  assert.equal(bar.asOf,'2026-12-25')
+  assert.equal(bar.partial,true)
+  assert.equal(bar.close.at(-1),12.06)
+  assert.equal(bar.change,0)
+})
+
+test('lagging quotes expire after the close and date-only bars allow for publication delay',async t=>{
+  const primary=firstSource('sz000001')
+  const quote=primary.data.sz000001.qt.sz000001
+  quote[30]='20261225145959'
+  useFeed(t,url=>url.hostname==='web.ifzq.gtimg.cn'?primary:secondSource(),'2026-12-25T07:01:00Z')
+  assert.equal((await loadBars('sz000001')).partial,true)
+  quote[30]='20261225150000'
+  assert.equal((await loadBars('sz000001')).partial,false)
+  quote[3]='12.09'
+  const fallback=await loadBars('sz000001')
+  assert.equal(fallback.source,'东方财富')
+  assert.equal(fallback.partial,true)
+  quote[3]='12.06'
+  quote[30]='20261225145959'
+  for (const clock of ['2026-12-25T07:05:00Z','2026-12-26T00:00:00Z']) {
+    Date.now.mock.mockImplementation(()=>Date.parse(clock))
+    const final=await loadBars('sz000001')
+    assert.equal(final.source,'东方财富')
+    assert.equal(final.partial,false)
+  }
+})
+
+test('prefer adjusted bars when both exist, preserve a day-only response without adjustments',async t=>{
+  const primary=firstSource('sz000001')
+  const item=primary.data.sz000001
+  item.day=series()
+  item.day[0][2]='12.04'
+  useFeed(t,url=>{
+    assert.match(url.searchParams.get('param'),/,qfq$/)
+    return primary
+  })
+  assert.equal((await loadBars('sz000001')).close[0],12.06)
+  delete item.qfqday
+  assert.equal((await loadBars('sz000001')).close[0],12.04)
+})
+
+test('historical halts remain identifiable without treating a suspended stock as current',async t=>{
+  const primary=firstSource('sz000001')
+  const rows=primary.data.sz000001.qfqday
+  useFeed(t,url=>url.hostname==='web.ifzq.gtimg.cn'?primary:{rc:1})
+  rows[0][5]='0'
+  assert.deepEqual((await loadBars('sz000001')).volume,[0,80092500])
+  rows[1][5]='0'
+  await assert.rejects(loadBars('sz000001'))
+})
+
+test('bounded concurrency and stable partial coverage when one provider pair fails',async t=>{
+  let running=0, peak=0
+  useFeed(t,async url=>{
+    const id=url.searchParams.get('param')?.split(',')[0]
+    if (!id || id==='sh600519') throw new Error('offline')
+    peak=Math.max(peak,++running)
+    await new Promise(resolve=>setImmediate(resolve))
+    running--
+    return firstSource(id)
+  })
+  const {stocks,indices,failed} = await loadMarket()
+  assert.equal(peak,5)
+  assert.deepEqual(failed,['sh600519'])
+  assert.deepEqual(stocks.map(s=>s.id),universe.slice(1).map(s=>s.id))
+  assert.deepEqual(indices.map(i=>i.name),benchmarks.map(i=>i.name))
+})
+
+test('an expired request budget marks every unrequested quote unavailable',async t=>{
+  const fetch=useFeed(t,()=>{
+    Date.now.mock.mockImplementation(()=>Date.parse('2026-12-26T00:00:15Z'))
+    throw new Error('unreachable')
+  })
+  const market=await loadMarket()
+  assert.deepEqual(market.failed,[...benchmarks,...universe].map(item=>item.id))
+  assert.equal(market.stocks.length + market.indices.length,0)
+  assert.equal(fetch.mock.callCount(),10)
+})

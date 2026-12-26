@@ -2,13 +2,13 @@
 
 <div align="center">
 
-**Institutional Multi-Agent Platform for A-Share Equities · Selection, Research, Risk, and Execution**
+**A-Share Research Dashboard and Multi-Agent Platform**
 
 [![CI](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml/badge.svg)](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-Proprietary-red)](#license--disclaimer)
 
-**[Open the research dashboard · Synthetic data](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)**
+**[A-share quotes and DeepSeek closing research](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/)**
 
 [English](README.md) | [简体中文](README_CN.md)
 
@@ -92,13 +92,17 @@ Each agent produces structured `SignalObject` payloads with evidence hashes. The
 
 ## Quick Start
 
-### Web demo
+### Online research dashboard
 
-[Open the research dashboard](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/) to inspect the technical, fundamental, and sentiment signals behind a stock's score. The site reads a synthetic snapshot. It has no live feed, account access, or order entry. The backtest evaluates a separate weekly momentum strategy and cannot establish the historical performance of the daily multi-agent portfolio.
+[Open FinAgent](https://chnoorlee.github.io/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/). The browser requests daily bars directly from Tencent Finance and Eastmoney. Search by six-digit Shanghai or Shenzhen A-share code. The research universe covers 30 stocks and four indices. Quotes may be delayed. The site displays data sources and trading dates, has no simulated price fallback and cannot trade. The Python examples below run separately.
 
-From the repository root, run `python -m http.server 8000 --bind 127.0.0.1 --directory site` and open the [local preview](http://127.0.0.1:8000/). The preview uses the committed snapshot and requires no frontend dependencies.
+- Rankings combine 20-day momentum (45%), 60-day momentum (35%) and low volatility (20%) using completed sessions. Research weights are capped at 5% per stock and 20% per industry. The weekly momentum backtest is independent and subject to survivorship bias.
+- Rankings require 24 or more stocks aligned to the index over the last 251 closes. When coverage is insufficient the dashboard retains single-code lookup and a dated archive.
+- [Closing research](https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/actions/workflows/brief.yml) is scheduled at 16:37 Shanghai time on weekdays. DeepSeek Flash receives anonymous derived indicators only. It generates one batch per new session with up to two attempts, billed by API usage. The site compares the session and inputs before showing each observation. AI output can be inaccurate. This is a read-only research tool without interactive chat.
+- Keep the model credential in the `finagent-model` environment restricted to the locked `finagent-inference` branch. Review and separately synchronize changes to inference code. The workflow writes data to `finagent-reports`. The main workflow validates the report and publishes allowlisted files only.
+- Commercial operation and data redistribution require separate licensing, compliance and hosting review. See [GitHub Pages limits](https://docs.github.com/en/pages/getting-started-with-github-pages/github-pages-limits) and [SSE trading rules](https://www.sse.com.cn/lawandrules/sselawsrules2025/trade/universal/c/c_20260424_10816492.shtml).
 
-To refresh the snapshot, run `python -m scripts.export_pages` in an environment with the project dependencies installed. The exporter builds `site/snapshot.json` from an isolated in-memory database. Push the update to `main` to have CI verify reproducibility and publish the static files after all checks pass.
+Run `python -m http.server 8000 --bind 127.0.0.1 --directory site` and open the [local preview](http://127.0.0.1:8000/). Run `node --test tests/*.test.mjs` using Node 24. Offline test fixtures are excluded from the site.
 
 ### Prerequisites
 

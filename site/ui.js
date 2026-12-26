@@ -1,5 +1,6 @@
 // Line icons share a 24-unit grid.
 const paths = {
+  refresh:'M20 11a8 8 0 1 0-2 6M20 4v7h-7',
   desk: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   screen: 'M3 4h18l-7 8v7l-4 2v-9z',
   star: 'm12 2 3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1z',

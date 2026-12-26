@@ -1,113 +1,128 @@
-import {icon, fmt, signed, pct, esc, change, tone} from './ui.js'
+import {matchesBrief, matchesStock} from './brief.js'
+import {icon, fmt, signed, pct, esc, tone} from './ui.js'
 import {spark} from './chart.js'
 
 export const routes = {
   desk:'投研工作台', screen:'智能选股', star:'我的自选',
   risk:'组合风控', test:'策略回测', report:'研究日报'
 }
-export const signalNames = {technical:'技术面',fundamental:'基本面',sentiment:'舆情面'}
-export const star = (s,fav) => `<button class="icon-only star" data-star="${s.symbol}" aria-pressed="${fav.has(s.symbol)}" aria-label="${fav.has(s.symbol)?'移出':'加入'}自选 ${s.name}">${icon('star')}</button>`
+export const star = (s,fav) => `<button class="icon-only star" data-star="${s.symbol}" aria-pressed="${fav.has(s.symbol)}" aria-label="${fav.has(s.symbol)?'移出':'加入'}自选 ${esc(s.name)}">${icon('star')}</button>`
 const tag = s => `<span class="rating grade-${s.rating}">${s.rating}</span>`
 const changeText = n => `<span class="${tone(n)}">${pct(n,true)}</span>`
 const arrow = `${icon('arrow',16)}`
 const panelLink = (hash,label) => `<a class="link" href="#${hash}">${label}${arrow}</a>`
 export const sectionTitle = (label,end='') => `<div class="panel-title"><h2>${label}</h2>${end}</div>`
+function stamp(iso) {
+  return new Date(iso).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})
+}
+function unavailable(data) {
+  const b=data.brief
+  if(!b)return '暂无通过校验的模型解读。'
+  if(b.date!==data.completed_date)return `已发布的解读截至 ${esc(b.date)}，与本期交易日不一致，暂不展示。`
+  return '当前样本或指标与模型输入不一致，暂不展示本期解读。'
+}
+function assessmentLine(data,stock) {
+  const b=data.brief
+  return matchesStock(b,data,stock)?esc(b.stocks[stock.id]):unavailable(data)
+}
 export function tape(data) {
-  return `<section class="tape" aria-label="模拟等权指数，红涨绿跌">
-  ${['样本等权','医药生物','银行','电子'].map(name => {
-    const index = data.indices.findIndex(item=>item.name===name)
-    const {values} = data.indices[index]
-    const delta = change(values)
-    return `<button class="card quote" data-index="${index}">
-      <span class="q-title">${name}${icon('chevron',14)}</span>
+  return `<section class="tape" aria-label="指数日线，红涨绿跌">
+    ${data.indices.map(({name,values,change:delta},index)=>`<button class="card quote" data-index="${index}">
+      <span class="q-title">${esc(name)}${icon('chevron',14)}</span>
       <b>${fmt(values.at(-1))}</b>
-      <span class="delta ${tone(delta)}"><span>${signed(values.at(-1)-values.at(-2))}</span>${pct(delta,true)}</span>
+      <span class="delta ${tone(delta)}"><span>${signed(values.at(-1)-values.at(-1)/(1+delta))}</span>${pct(delta,true)}</span>
       ${spark(values)}
-    </button>`
-  }).join('')}</section>`
+    </button>`).join('')}</section>`
+}
+export function statusBar(data) {
+  const gap=Math.floor((Date.now()-Date.parse(data.date+'T15:00:00+08:00'))/86400000)
+  const note=gap>=3?'数据可能滞后 · ':data.partial?'盘中日线未收盘 · ':''
+  return `<div class="market-line"><div>
+    <span class="source">${note}${[...new Set(data.stocks.map(s=>s.source))].map(esc).join(' / ')} · 前复权</span>
+    <span>研究池 ${data.stocks.length} 只 · 评分截至 ${data.completed_date}</span>
+    ${data.failed.length?`<button class="text-btn" data-action="help">未纳入 ${data.failed.length} 项</button>`:''}
+    </div><button class="link" data-action="refresh">刷新行情 ${icon('refresh',15)}</button></div>`
+}
+export function archive(b) {
+  return `<article class="card padded report">
+    <h2>DeepSeek 收盘解读 · ${esc(b.date)}</h2>
+    <p>AI 生成于北京时间 ${stamp(b.generatedAt)}。下表为生成解读时使用的历史指标，未与当前行情同步。</p>
+    <h3>研究池概览</h3><p>${esc(b.summary)}</p><h3>风险观察</h3><p>${esc(b.risk)}</p>
+    <h3>个股解读 · ${Object.keys(b.stocks).length} 只</h3>
+    <div class="table-wrap" tabindex="0"><table><thead><tr><th>代码</th><th>20 日涨跌</th><th>60 日涨跌</th><th>20 日波动率</th><th>250 日回撤</th><th>成交量 / 前 20 日均量</th><th>AI 解读</th></tr></thead>
+    <tbody>${Object.entries(b.stocks).map(([id,text])=>{
+      const [m,q,v,d,vol]=b.facts[id]
+      return `<tr><td>${esc(id.toUpperCase())}</td><td>${changeText(m/10000)}</td><td>${changeText(q/10000)}</td><td>${pct(v/10000)}</td><td>${pct(d/10000)}</td><td>${fmt(vol/100)} 倍</td><td>${esc(text)}</td></tr>`
+    }).join('')}</tbody></table></div>
+  </article>`
+}
+export function modelPanel(data) {
+  const b=data.brief, ok=matchesBrief(b,data)
+  return `<section class="card insight">${sectionTitle(icon('ai')+'DeepSeek 收盘解读', panelLink('report','完整日报'))}
+    <p>${ok?esc(b.summary):unavailable(data)}</p>
+    ${ok?`<small>AI 生成 · ${b.date} 收盘数据 · ${b.model} · 北京时间 ${stamp(b.generatedAt)}</small>`:b?'<button class="link" data-action="archive">查看上次发布的收盘研究</button>':''}
+  </section>`
 }
 
 export const periods = {20:'1个月',60:'3个月',120:'6个月',250:'1年'}
-export const periodOptions = range => `<div class="switch" aria-label="走势区间">${Object.entries(periods).map(([v,t])=>`<button data-range="${v}" aria-pressed="${Number(v)===range}" title="${v} 个模拟交易日">${t}</button>`).join('')}</div>`
+export const periodOptions = range => `<div class="switch" aria-label="走势区间">${Object.entries(periods).map(([v,t])=>`<button data-range="${v}" aria-pressed="${Number(v)===range}" title="${v} 个交易日">${t}</button>`).join('')}</div>`
 export function quotePanel(s, fav, range, expanded=false) {
-  const close=s.close.at(-1), delta=change(s.close)
+  const close=s.close.at(-1), delta=s.change
   return `<section class="card chart-panel">
     <div class="stock-top">
-      <button class="stock-name" data-action="search">${s.name}${icon('down',17)}</button>
-      <span class="code">${s.symbol}</span><span class="badge">${s.industry}</span>${star(s,fav)}
+      <button class="stock-name" data-action="search">${esc(s.name)}${icon('down',17)}</button>
+      <span class="code">${s.symbol}</span><span class="badge">${esc(s.industry||'沪深 A 股')}</span>${s.industry?star(s,fav):''}
       ${expanded?'':`<button class="icon-only" data-action="expand" aria-label="放大行情图">${icon('expand',17)}</button>`}
     </div>
     <div class="price-row">
-      <div class="price"><b>${fmt(close)}</b><span class="${tone(delta)}">${signed(close-s.close.at(-2))} &nbsp;${pct(delta,true)}</span></div>
+      <div class="price"><b>${fmt(close)}</b><span class="${tone(delta)}">${signed(close-close/(1+delta))} &nbsp;${pct(delta,true)}</span></div>
       ${periodOptions(range)}
     </div>
     <div class="plot"></div>
     <div class="chart-stats">
       <span>区间涨跌 ${changeText(close/s.close.at(-range-1)-1)}</span>
-      <span>区间最高 <strong>${fmt(Math.max(...s.close.slice(-range-1)))}</strong></span>
-      <span>区间最低 <strong>${fmt(Math.min(...s.close.slice(-range-1)))}</strong></span>
+      <span>${s.partial?'区间高点':'最高收盘'} <strong>${fmt(Math.max(...s.close.slice(-range-1)))}</strong></span>
+      <span>${s.partial?'区间低点':'最低收盘'} <strong>${fmt(Math.min(...s.close.slice(-range-1)))}</strong></span>
       <span>成交量 <strong>${fmt(s.volume.at(-1)/10000)} 万股</strong></span>
     </div>
+    <small class="basis">${esc(s.source)} · ${esc(s.asOf)} · ${s.partial?'盘中，区间统计包含最新价，可能延迟':'前复权日线'} · 元</small>
   </section>`
 }
-const signals = s => Object.keys(signalNames).map(k=>s.signals.find(i=>i.signal_type===k))
-const signalSummary = sig => {
-  const e=sig.evidence
-  switch(sig.signal_type) {
-    case 'fundamental':return `营收增长 ${pct(e.rev_growth,true)}`
-    case 'technical':return `RSI (14)  ${fmt(e.rsi_14)}`
-    case 'sentiment':return `${e.news_count} 条相关事件`
-  }
-}
-export function assessment(s) {
+export function assessment(s,data) {
   const score=s.final_score*100
   return `<section class="card assessment">
-    ${sectionTitle(icon('ai',21)+'多智能体研判','<button class="plain-icon" data-action="help" aria-label="评分说明">'+icon('info',16)+'</button>')}
+    ${sectionTitle(icon('ai',21)+'量价研究','<button class="plain-icon" data-action="help" aria-label="评分说明">'+icon('info',16)+'</button>')}
     <div class="grade">
       <div class="ring">
         <svg viewBox="0 0 100 100" aria-hidden="true">
           <defs><linearGradient id="accent" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#44bcfd"/><stop offset="1" stop-color="#3455ed"/></linearGradient></defs>
           <circle cx="50" cy="50" r="44" stroke="var(--track)"/>
           <circle cx="50" cy="50" r="44" stroke="url(#accent)" pathLength="100" stroke-dasharray="${score} 100" transform="rotate(-90 50 50)"/>
-        </svg><b>${fmt(score,1)}</b><small>综合评分</small>
+        </svg><b>${fmt(score,1)}</b><small>相对评分</small>
       </div>
-      <div><h3>${tag(s)} ${s.rating} 级标的</h3><p>${s.weight?'组合权重 '+pct(s.weight):'未纳入模拟组合'}</p></div>
+      <div><h3>${tag(s)} 量价分档</h3><p>${s.weight?'研究权重 '+pct(s.weight):'未纳入研究组合'}</p></div>
     </div>
-    <div class="signals">${signals(s).map(sig=>`<button data-evidence="${sig.signal_type}">
-      <span class="box ${sig.signal_type}">${icon(sig.signal_type,17)}</span><strong>${signalNames[sig.signal_type]}</strong>
-      <span class="hint">${signalSummary(sig)}</span><b class="${tone(sig.score)}">${signed(sig.score)}</b>${icon('chevron',15)}
+    <div class="signals">${[
+      ['technical','20 日动量',s.mom_20d],['market','60 日动量',s.mom_60d],['risk','20 日波动率',s.vol_20d]
+    ].map(([key,label,n])=>`<button data-action="evidence"><span class="box">${icon(key,17)}</span>
+      <strong>${label}</strong><b class="${key==='risk'?'':tone(n)}">${pct(n,key!=='risk')}</b>${icon('chevron',15)}
     </button>`).join('')}</div>
-    <button class="soft" data-action="evidence">查看决策依据 ${arrow}</button>
+    <div class="opinion"><strong>${icon('ai',15)} DeepSeek · AI 解读</strong><p>${assessmentLine(data,s)}</p></div>
+    <button class="soft" data-action="evidence">查看计算依据 ${arrow}</button>
   </section>`
 }
 
-const triggers = {none:'无触发',macd_golden_cross:'MACD 金叉',rsi_rebound:'RSI 回升',volume_breakout_20d:'放量突破',bollinger_breakout:'突破布林带上轨',bullish_candlestick:'看涨 K 线',double_bottom:'双底',flag:'旗形'}
-export function evidence(s, data) {
-  return `<p class="subtitle">${s.name} · ${s.symbol} · ${data.date} · 合成数据</p>
-    <div class="callout"><strong>${s.rating} 级 · 综合评分 ${fmt(s.final_score*100)} / 100</strong>
-      <p>先按置信度加权计算信号均值，再用（均值 + 1）× 50 转为百分制。评分不代表上涨概率。</p>
-      <p>主要风险 · ${esc(s.key_risk)}　${s.weight?'目标权重 '+pct(s.weight):'未入选组合'}</p>
-    </div>
-    ${signals(s).map(sig=>{
-      const e=sig.evidence
-      const items = {
-        technical:()=>[['MACD',fmt(e.macd,4)],['信号线',fmt(e.macd_signal,4)],['RSI (14)',fmt(e.rsi_14)],['触发条件',e.triggers.split(',').map(t=>triggers[t]||t).join('、')]],
-        fundamental:()=>[['净资产收益率',pct(e.roe)],['营收增长率',pct(e.rev_growth,true)],['资产负债率',pct(e.debt_ratio)],['经营现金流 / 净利润',fmt(e.ocf_to_profit)]],
-        sentiment:()=>[['事件数量',e.news_count],['重大负面事件',e.major_negative==='true'?'有':'无'],['事件编号',e.event_ids.replaceAll(',', '，')]]
-      }[sig.signal_type]()
-      return `<section id="signal-${sig.signal_type}" class="evidence"><h3>${signalNames[sig.signal_type]} · ${signed(sig.score)}<span>置信度 ${fmt(sig.confidence*100,0)}%</span></h3>
-        <dl>${items.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-        <code>${esc(sig.signal_id)}</code></section>`
-    }).join('')}
-    <section class="evidence"><h3>历史风险指标</h3>
-      <dl>
-        <div><dt>近 20 日波动率（日频）</dt><dd>${pct(s.vol_20d)}</dd></div>
-        <div><dt>近 250 日最大回撤</dt><dd>${pct(s.max_drawdown_250d)}</dd></div>
-        <div><dt>近 250 日贝塔（相对样本等权）</dt><dd>${fmt(s.beta_250d)}</dd></div>
-      </dl>
-    </section>
-    <p class="hint">合成财报按季末后 90 天估算可见日。信号来自演示规则引擎。</p>
-    <code>${data.trace} / ${s.decision_id}</code>`
+export function evidence(s,data) {
+  const rows=[['20 日涨跌',pct(s.mom_20d,true)],['60 日涨跌',pct(s.mom_60d,true)],
+    ['20 日波动率（日频）',pct(s.vol_20d)],['250 日最大回撤',pct(s.max_drawdown_250d)],
+    ['RSI（14）',fmt(s.rsi_14)],['当日成交量 / 前 20 日均量',fmt(s.volume_ratio)+' 倍']]
+  return `<p class="subtitle">${esc(s.name)} · ${s.id.toUpperCase()} · ${data.completed_date}</p>
+    <div class="callout"><strong>${s.rating} 档 · 量价相对评分 ${fmt(s.final_score*100)} / 100</strong>
+    <p>在同日有效研究池中，20 日与 60 日涨幅的百分位分别占 45% 和 35%，低波动因子占 20%。同值取平均名次。评分不表示上涨概率。</p></div>
+    <section class="evidence"><h3>行情依据 · ${esc(s.source)}</h3><dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    <code>${esc(s.decision_id)}</code></section>
+    <section class="evidence"><h3>DeepSeek 解读 · AI 生成</h3><p>${assessmentLine(data,s)}</p>
+    <p class="hint">模型仅解释量价指标，不生成价格、排名或组合权重。未接入企业财报及新闻。</p></section>`
 }
 
 export const matching = (stocks,q) => stocks.filter(s=>[s.name,s.symbol,s.industry].some(t=>t.includes(q.trim())))
@@ -115,29 +130,29 @@ export function filtered(stocks, filters, fav) {
   const {q,industry,rating,pool,key,dir}=filters
   const rows = matching(stocks,q).filter(s => (!industry||industry===s.industry) && (!rating||s.rating===rating)
     && (pool==='star'?fav.has(s.symbol):pool==='portfolio'?s.weight>0:true))
-  const value=s=>key==='change'?change(s.close):key==='price'?s.close.at(-1):s[key]
+  const value=s=>key==='change'?s.change:key==='price'?s.close.at(-1):s[key]
   if(key) rows.sort((a,b)=>dir*(value(a)-value(b)))
   return rows
 }
 export function controls(data,f,route) {
-  const select=(key,label,items)=>`<select data-filter="${key}" aria-label="${label}"><option value="">${label}</option>${items.map(([v,name])=>`<option value="${v}" ${v===f[key]?'selected':''}>${name}</option>`).join('')}</select>`
+  const select=(key,label,items)=>`<select data-filter="${key}" aria-label="${label}"><option value="">${label}</option>${items.map(([v,name])=>`<option value="${esc(v)}" ${v===f[key]?'selected':''}>${esc(name)}</option>`).join('')}</select>`
   return `<div class="filters">
     <label>${icon('search',16)}<input type="search" placeholder="代码、名称或行业" aria-label="筛选标的" data-filter="q" value="${esc(f.q)}"></label>
     ${select('industry','全部行业',[...new Set(data.stocks.map(s=>s.industry))].map(n=>[n,n]))}
     ${select('rating','全部评级',[...new Set(data.stocks.map(s=>s.rating))].map(n=>[n,n+' 级']))}
-    ${route==='screen'?select('pool','全部标的',[['portfolio','组合持仓'],['star','我的自选']]):''}
+    ${route==='screen'?select('pool','全部标的',[['portfolio','研究组合'],['star','我的自选']]):''}
     <button data-action="reset" class="text-btn">重置</button>
   </div>`
 }
 export function table(rows,fav,f,active='',compact=false) {
   if(!rows.length) return `<div class="empty">暂无匹配标的。可调整筛选条件或在智能选股中点星号加入自选。${panelLink('screen','智能选股')}</div>`
-  const columns=[['','标的名称'],['','行业'],['price','收盘价'],['change','日涨跌幅'],['','近 20 日走势'],['mom_20d','20 日涨跌'],['final_score','综合评分'],['','评级'],['weight','组合权重']]
+  const columns=[['','标的名称'],['','行业'],['price','最新价'],['change','日涨跌幅'],['','近 20 日走势'],['mom_20d','20 日动量'],['final_score','相对评分'],['','评级'],['weight','组合权重']]
   return `<div class="table-wrap" tabindex="0" aria-label="标的列表，可横向滚动"><table>
     <thead><tr><th aria-label="自选"></th>${columns.map(([key,label])=>`<th ${key&&key===f.key?`aria-sort="${f.dir===1?'ascending':'descending'}"`:''}>${key?`<button data-sort="${key}">${label}${key===f.key?(f.dir===1?'↑':'↓'):icon('sort',13)}</button>`:label}</th>`).join('')}<th></th></tr></thead>
     <tbody>${rows.slice(0,compact?6:rows.length).map(s=>`<tr data-stock="${s.symbol}" class="${active===s.symbol?'highlight':''}">
       <td>${star(s,fav)}</td>
-      <td><button class="name-cell" data-stock="${s.symbol}">${s.name}<small>${s.symbol}</small></button></td>
-      <td>${s.industry}</td><td>${fmt(s.close.at(-1))}</td><td>${changeText(change(s.close))}</td>
+      <td><button class="name-cell" data-stock="${s.symbol}">${esc(s.name)}<small>${s.symbol}</small></button></td>
+      <td>${esc(s.industry)}</td><td>${fmt(s.close.at(-1))}</td><td>${changeText(s.change)}</td>
       <td>${spark(s.close,21)}</td><td>${changeText(s.mom_20d)}</td>
       <td><span class="mini-bar"><i style="width:${s.final_score*100}%"></i></span>${fmt(s.final_score*100,1)}</td>
       <td>${tag(s)}</td><td>${s.weight?pct(s.weight):'—'}</td><td>${icon('chevron',15)}</td>
@@ -155,24 +170,25 @@ export function risk(data) {
   const maximum=Math.max(0,...holdings.map(s=>s.weight))
   const checks=[['单只标的',maximum,data.limits.symbol],['行业合计',sectors[0]?.[1]??0,limit]]
   return `<section class="card padded">
-    ${sectionTitle('模拟组合概况',panelLink('report','查看日报'))}
-    ${metrics([['持仓数量',holdings.length],['覆盖行业',groups.size],['现金权重',pct(data.cash)],['规则否决',data.vetoes.length]])}
+    ${sectionTitle('研究组合 · 目标权重',panelLink('report','查看日报'))}
+    ${metrics([['标的数量',holdings.length],['覆盖行业',groups.size],['现金权重',pct(data.cash)],['规则否决',data.vetoes.length]])}
   </section><div class="split">
     <section class="card padded">${sectionTitle('行业权重','<span class="hint">上限 '+pct(limit)+'</span>')}
-      <div class="exposures">${sectors.map(([name,w])=>`<div><span>${name}</span><span class="mini-bar"><i style="width:${Math.min(100,w*100/limit)}%"></i></span><b>${pct(w)}</b></div>`).join('')}</div>
+      <div class="exposures">${sectors.map(([name,w])=>`<div><span>${esc(name)}</span><span class="mini-bar"><i style="width:${Math.min(100,w*100/limit)}%"></i></span><b>${pct(w)}</b></div>`).join('')}</div>
     </section>
     <section class="card padded">${sectionTitle('风险限额')}
       ${checks.map(([k,v,l])=>`<div class="limit"><h3>${k} <span class="${v>l+1e-8?'rise':''}">${v>l+1e-8?'超限':v>=l-1e-8?'已达上限':'限额内'}</span></h3>
         <p>最大权重 ${pct(v)}　上限 ${pct(l)}</p><progress max="${l}" value="${v}"></progress></div>`).join('')}
-      <p class="hint">展示日频风控引擎分配的目标权重。权重触及上限时，该标的或行业没有剩余配置空间。</p>
+      <p class="hint">展示以 ${data.completed_date} 收盘后的相对评分从高到低选取至多 20 只。每只 5%，单行业上限 20%，剩余为现金。仅作风险情景分析，无实际持仓。</p>
     </section>
   </div>
-  <section class="card listing">${sectionTitle('持仓明细')}<div id="rows"></div></section>`
+  <section class="card listing">${sectionTitle('目标配置')}<div id="rows"></div></section>`
 }
 
 export function backtest(b, oos) {
+  if(!b)return '<section class="card padded">当期完整历史行情不足，无法进行同口径回测。</section>'
   const stats=oos?b.out_of_sample:b.full
-  const start=oos?b.dates.length-stats.days:0
+  const start=oos?b.dates.length-stats.days:1
   const bench=b.benchmark.at(-1)/b.benchmark[Math.max(0,start-1)]-1
   const checks=[['样本天数',b.out_of_sample.days+' / 120',b.out_of_sample.days>=120],
     ['夏普比率',fmt(b.out_of_sample.sharpe)+' ≥ 0.80',b.out_of_sample.sharpe>=.8],
@@ -180,36 +196,37 @@ export function backtest(b, oos) {
     ['期间收益',pct(b.out_of_sample.total_return)+' > 0%',b.out_of_sample.total_return>0]]
   return `<section class="card padded backtest">
     ${sectionTitle('动量策略回测',`<div class="switch"><button data-period="full" aria-pressed="${!oos}">全样本</button><button data-period="oos" aria-pressed="${oos}">样本外</button></div>`)}
-    <p class="hint">${b.dates[start]} 至 ${b.dates.at(-1)} · ${stats.days} 个模拟交易日</p>
+    <p class="hint">${b.dates[start]} 至 ${b.dates.at(-1)} · ${stats.days} 个持有日</p>
     ${metrics([['策略收益',changeText(stats.total_return)],['等权基准',changeText(bench)],['最大回撤',pct(stats.max_drawdown)],['夏普比率',fmt(stats.sharpe)]])}
     <div class="legend"><span>策略净值</span><span>基准净值</span></div>
     <div class="plot"></div></section>
     <section class="card padded">
       ${sectionTitle('样本外验证',`<span class="badge">${b.oos_passes_gate?'通过':'未通过'}</span>`)}
       <div class="gates">${checks.map(([k,v,ok])=>`<div>${icon(ok?'check':'info')}${k}<b>${v}</b><span>${ok?'通过':'未通过'}</span></div>`).join('')}</div>
-      <p class="hint">前 70% 为样本内区间，其余为样本外区间。样本外曲线包含首日前的净值基点。此处单独测试周频动量策略，与工作台当日的多智能体组合无业绩对应关系。</p>
-      <p class="hint">周一按近 60 个交易日涨幅选前 20 只，下一交易日收盘切换等权组合。期间按固定权重计算收益，仅在目标变化时按换手额计入 15 个基点交易成本和 10 个基点滑点。基准为全样本每日等权。合成数据不代表实际收益。</p>
-    </section>`
+      ${b.assumptions.map(t=>`<p class="hint">${esc(t)}</p>`).join('')}
+    <details><summary>回测样本（${b.universe} 只）</summary><p>${b.symbols.join('、')}</p></details></section>`
 }
+
 export function reportText(data) {
-  const m=data.macro, b=data.backtest
-  const regime={range:'震荡',risk_on:'偏强',risk_off:'偏弱'}
-  const {candidate,watch,selected,debate,portfolio}=data.stages
+  const {stocks,brief:b,backtest,completed_date:date}=data
+  const held=stocks.filter(s=>s.weight)
+  const avg=stocks.reduce((sum,s)=>sum+s.mom_20d,0)/stocks.length
+  const up=stocks.filter(s=>s.mom_20d>0).length
   const lines=[
-    '# FinAgent 投研日报 · '+data.date,
-    '> 合成数据 · 规则引擎演示 · 无交易连接 · 不构成投资建议',
-    '## 市场概览',
-    `${data.universe} 只样本的 20 日平均涨幅为 ${pct(m.temperature,true)}，市场状态为${regime[m.market_regime]}。按行业平均涨幅排名，前五为${m.industry_top5.join('、')}。`,
-    '## 选股过程',
-    `基础过滤后剩余 ${candidate} 只，财务初筛后 ${watch} 只，技术与舆情筛选后 ${selected} 只，进入综合研判 ${debate} 只，其中 A 级 ${data.stocks.filter(s=>s.rating==='A').length} 只。`,
-    '## 模拟组合',
-    `入选 ${portfolio} 只，规则否决 ${data.vetoes.length} 只。单只上限 ${pct(data.limits.symbol)}，行业上限 ${pct(data.limits.industry)}，现金权重 ${pct(data.cash)}。`,
-    ['| 标的 | 行业 | 评级 | 评分 | 20 日涨跌 | 权重 | 决策编号 |','|---|---|---|---:|---:|---:|---|',
-    ...data.stocks.filter(s=>s.weight).map(s=>`| ${s.name} ${s.symbol} | ${s.industry} | ${s.rating} | ${fmt(s.final_score*100)} | ${pct(s.mom_20d,true)} | ${pct(s.weight)} | ${s.decision_id} |`)].join('\n'),
+    '# FinAgent 研究日报 · '+date,
+    '> 沪深 A 股 · 量价研究 · 不构成投资建议',
+    '## 研究池概览',
+    `截至 ${date} 收盘，${stocks.length} 只有效样本中，${up} 只近 20 日上涨。近 20 日涨跌幅算术平均为 ${pct(avg,true)}。结果仅覆盖本期研究池。`,
+    '## DeepSeek 解读 · AI 生成',
+    ...(matchesBrief(b,data)?[b.summary,'风险观察 · '+b.risk,`${b.model} · 生成于北京时间 ${stamp(b.generatedAt)}`]:[unavailable(data)]),
+    '## 研究组合',
+    `按相对评分和集中度限制纳入 ${held.length} 只。单只上限 ${pct(data.limits.symbol)}，行业上限 ${pct(data.limits.industry)}，现金权重 ${pct(data.cash)}。以下为研究配置，无真实交易。`,
+    ['| 标的 | 行业 | 分档 | 评分 | 20 日涨跌 | 权重 | 研究编号 |','|---|---|---|---:|---:|---:|---|',
+    ...held.map(s=>`| ${s.name} ${s.symbol} | ${s.industry} | ${s.rating} | ${fmt(s.final_score*100)} | ${pct(s.mom_20d,true)} | ${pct(s.weight)} | ${s.decision_id} |`)].join('\n'),
     '## 独立动量策略验证',
-    `样本外 ${b.out_of_sample.days} 个模拟交易日，最低要求 120 天，验证${b.oos_passes_gate?'通过':'未通过'}。该策略与上述持仓分开计算。`,
+    backtest?`样本外 ${backtest.out_of_sample.days} 个持有日，验证${backtest.oos_passes_gate?'通过':'未通过'}。历史表现与上述配置分开计算，固定股票池存在幸存者偏差。`:'本期完整数据不足，未进行回测。',
     '## 数据口径',
-    `评分为信号置信度加权后转换的百分制分值。合成财报的可见日期按季末后 90 天估算。追踪编号 ${data.trace}。`
+    `${[...new Set(stocks.map(s=>s.source))].join(' / ')}前复权日线。以 20 日涨幅、60 日涨幅和低波动因子的相对排名按 45%、35%、20% 加权。模型仅解释已有指标，未加入财报、舆情或预测。`
   ]
   return lines.join('\n\n')
 }
@@ -228,10 +245,11 @@ export function report(data) {
   </article>`
 }
 export function help(data) {
-  return `<p class="subtitle">快照日期 · ${data.date}</p>
-    <h3>合成行情</h3><p>全部价格、行业、代码和事件均由 FinAgent 演示程序生成。相同代码与真实公司无关。日期按工作日排列，未排除交易所假期。红色表示上涨，绿色表示下跌。</p>
-    <h3>市场与个股</h3><p>样本等权指数及各行业指数以首日 1,000 点为基准，逐日复合样本的等权收益。卡片显示单日变化及近 32 日走势。个股折线为模拟收盘价（元），区间按 20、60、120 或 250 个交易日计算。</p>
-    <h3>智能体与评分</h3><p>演示采用本地规则生成技术、基本面、舆情信号，没有在线大模型服务。点击信号可查看证据和置信度。评分用于比较信号强度，不是收益预测。组合与策略回测独立计算。</p>
-    <h3>数据与隐私</h3><p>自选和主题保存在本浏览器。本站无账户、无下单接口，不读取本机数据库。请勿将演示结果用于投资决策。</p>
-    <a class="link" href="https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/blob/main/scripts/export_pages.py" target="_blank" rel="noopener noreferrer">查看快照生成代码 ${icon('out',16)}</a>`
+  return `<p class="subtitle">行情日 ${data.date} · 最近纳入研究的收盘日 ${data.completed_date}</p>
+    <h3>行情与时效</h3><p>浏览器直接访问腾讯财经，失败时尝试东方财富。每次打开或点击刷新获取最新可用日线，盘中数据可能延迟。股票使用前复权价格，成交量折算为股。日涨跌以行情源提供的昨收参考价计算，其他区间按前复权收盘价计算。红涨绿跌。</p>
+    <h3>覆盖范围</h3><p>固定观察 30 只沪深 A 股和 4 个市场指数。上方搜索可按完整六位代码查阅研究池外的沪深 A 股。评分使用最近 251 个收盘日与指数对齐、每日有成交的样本。有效股票不足 24 只时暂停评分，回测也需至少 24 只全期对齐的股票。指数或个股数据缺失时剔除该项。</p>
+    ${data.failed.length?`<p>本次缺失或未通过校验的代码为 ${data.failed.map(esc).join('、')}。</p>`:''}
+    <h3>量价评分与模型</h3><p>评分依据同一研究池的动量和波动率排名。80、60 和 40 分分别为 A、B 和 C 档下限，其余为 D 档。DeepSeek 在服务端基于收盘后的指标生成解读，日期及指标核对通过后才会展示。未提供实时问答、财报或舆情分析。</p>
+    <h3>数据与隐私</h3><p>只读研究工具。行情方会收到查询代码。自选和主题仅保存在本浏览器，未发送给模型。无券商账户连接，不提供下单功能。请遵循数据源使用条款，未经许可请勿转载行情。</p>
+    <a class="link" href="https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-/blob/main/site/research.js" target="_blank" rel="noopener noreferrer">查看计算方法 ${icon('out',16)}</a>`
 }

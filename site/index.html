@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
-  <meta name="description" content="FinAgent A 股多智能体投研工作台。用可复现的合成数据查看选股信号、组合风险和策略回测。">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://web.ifzq.gtimg.cn https://push2his.eastmoney.com; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
+  <meta name="description" content="FinAgent 沪深 A 股投研工作台。查询前复权行情、量价评分、组合风险和策略回测，阅读 DeepSeek 收盘解读。">
   <title>投研工作台 · FinAgent</title>
   <link rel="icon" type="image/svg+xml" href="./brand.svg">
   <link rel="stylesheet" href="./style.css">
@@ -17,29 +17,29 @@
     <nav id="nav" aria-label="投研功能"></nav>
     <div class="side-bottom">
       <a href="https://github.com/chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-" target="_blank" rel="noopener noreferrer"><span data-icon="github"></span>GitHub 仓库<span data-icon="out"></span></a>
-      <button data-action="help"><span data-icon="info"></span>数据与方法</button>
+      <button disabled data-action="help"><span data-icon="info"></span>数据与方法</button>
     </div>
     <div class="side-art" aria-hidden="true"></div>
-    <div class="side-note"><span data-icon="shield"></span>只读演示 · 未连接交易</div>
+    <div class="side-note"><span data-icon="shield"></span>只读研究 · 未连接交易</div>
   </aside>
-  <button id="shade" aria-label="收起导航" data-action="menu" hidden></button>
+  <button disabled id="shade" aria-label="收起导航" data-action="menu" hidden></button>
   <div id="workspace">
     <header>
-      <button class="icon-only mobile" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar" data-action="menu"><span data-icon="menu"></span></button>
+      <button disabled class="icon-only mobile" aria-label="打开导航" aria-expanded="false" aria-controls="sidebar" data-action="menu"><span data-icon="menu"></span></button>
       <h1 id="title">投研工作台</h1>
-      <button class="demo" data-action="help">合成数据</button>
+      <button disabled class="feed" data-action="help">A 股日线</button>
       <span class="date"><span data-icon="calendar"></span><time></time></span>
       <div class="actions">
-        <button class="search" aria-label="搜索代码、名称或行业" data-action="search"><span data-icon="search"></span><span>搜索代码、名称或行业</span><kbd>/</kbd></button>
-        <button class="icon-only" data-action="theme" aria-label="切换深浅主题"><span data-icon="moon"></span></button>
-        <button class="primary" data-action="download" aria-label="导出研究日报"><span data-icon="download"></span><span>导出日报</span></button>
+        <button disabled class="search" aria-label="搜索代码、名称或行业" data-action="search"><span data-icon="search"></span><span>搜索代码、名称或行业</span><kbd>/</kbd></button>
+        <button disabled class="icon-only" data-action="theme" aria-label="切换深浅主题"><span data-icon="moon"></span></button>
+        <button disabled class="primary" data-action="download" aria-label="导出研究日报"><span data-icon="download"></span><span>导出日报</span></button>
       </div>
     </header>
     <main id="content" tabindex="-1">
-      <p role="status">正在读取演示快照…</p>
+      <p role="status">正在获取沪深行情并核对交易日期…</p>
       <noscript>请启用 JavaScript 以查看投研工作台。</noscript>
     </main>
-    <footer>FinAgent · 仅供研究演示，行情、财报和事件均为合成数据，不构成投资建议。</footer>
+    <footer>FinAgent · 行情可能延迟，AI 解读可能有误。仅供研究，不构成投资建议。</footer>
   </div>
   <dialog aria-labelledby="dialog-title"><div id="sheet"></div></dialog>
   <div id="toast" role="status"></div>
