@@ -1,6 +1,13 @@
 name: FinAgent market model
 on:
+  schedule:
+    - cron: '35 9 * * 1-5' # 17:35 Beijing time, skip an already trained close
   workflow_dispatch:
+    inputs:
+      preflight:
+        description: 'Check the index and first 80 series only'
+        type: boolean
+        default: false
   workflow_run:
     workflows: ["FinAgent A-share close"]
     branches: [main]
@@ -10,7 +17,8 @@ jobs:
   train:
     if: >-
       github.repository == 'chnoorlee/FinAgent-a-general-intelligent-agent-platform-for-securities-and-finance-' && github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
+      (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -35,6 +43,8 @@ jobs:
           node scripts/rolling.mjs read quotes "$RUNNER_TEMP"
           node scripts/rolling.mjs read study "$RUNNER_TEMP"
       - name: Collect adjusted history in memory and fit walk-forward model
+        env:
+          PREFLIGHT_ONLY: ${{ inputs.preflight || false }}
         run: node scripts/full_research.mjs "$RUNNER_TEMP/quotes.json" "$RUNNER_TEMP/new.json" "$(cat "$RUNNER_TEMP/through")"
       - name: Publish the compact validated cross-section and NAVs
         env:

@@ -2,7 +2,7 @@
 // Intraday data and unadjusted bars are excluded, never silently substituted.
 import {readFile,writeFile} from 'node:fs/promises'
 import {setTimeout as pause} from 'node:timers/promises'
-import {loadBars,adjustedBars} from '../site/market.js'
+import {benchmarkBars,adjustedBars} from '../site/market.js'
 import {quoteBoard} from '../site/quotes.js'
 import {trainMarket} from './alpha.mjs'
 import {decodeStudy} from '../site/study.js'
@@ -10,13 +10,23 @@ import {decodeStudy} from '../site/study.js'
 const [file,out,previousDate]=process.argv.slice(2)
 const book=quoteBoard(JSON.parse(await readFile(file,'utf8')))
 const {date}=book
-if(previousDate && date<=previousDate){
+const probe=process.env.PREFLIGHT_ONLY==='true'
+if(!probe && previousDate && date<=previousDate){
   console.log('Already trained through',previousDate)
   process.exit(0)
 }
 if(book.from<'15:00:00' || Date.now()-Date.parse(date)>7*86400000)throw Error('Need a recent full close')
-const benchmark=await loadBars('sh000300')
-if(benchmark.partial||benchmark.dates.at(-1)!==date||benchmark.close.length<440)throw Error('CSI 300 calendar unavailable or misaligned')
+let benchmark
+for(const delay of [0,8000,24000]){
+  if(delay)await pause(delay)
+  const b=await benchmarkBars(date).catch(()=>null)
+  if(b&&!b.partial&&b.dates.at(-1)===date&&b.close.length>=440){
+    benchmark=b
+    break
+  }
+}
+if(!benchmark)throw Error('CSI 300 calendar unavailable or misaligned')
+console.log('CSI 300 calendar',date,benchmark.source,benchmark.close.length)
 const listed=book.rows.filter(s=>s.time)
 const pool=listed.slice().sort((a,b)=>(Number(a.symbol)%1000-Number(b.symbol)%1000)||a.id.localeCompare(b.id))
 const series=new Map()
@@ -36,6 +46,7 @@ async function retrieve(s,priority){
       const r=await adjustedBars(s,provider,date)
       if(r.adjusted===false||r.partial||r.dates.at(-1)>date)continue
       if(s.price && (r.dates.at(-1)!==date||Math.abs(r.close.at(-1)-s.price)>.0051))continue
+      if(s.price&&Math.abs(r.close.at(-2)-s.previous)>.0101)continue
       if(!s.price&&r.dates.at(-1)===date&&r.volume.at(-1)>0)continue
       const {id,dates,close,volume,source}=r
       series.set(id,{id,dates:dates.map(d=>tradingDays.get(d)??d),close,volume,source})
@@ -71,6 +82,7 @@ async function batch(group,retry=false){
 await batch(pool.slice(0,80))
 console.log('Preflight',series.size,'of 80',sources)
 if(series.size<60||(sources['新浪财经（复权因子）']||0)+(sources['东方财富']||0)<25)throw Error('Preflight failed, refusing a partial universe')
+if(probe)process.exit(0)
 await batch(pool.slice(80))
 if(failed.size>0&&failed.size<listed.length*.2){
   await pause(2000)

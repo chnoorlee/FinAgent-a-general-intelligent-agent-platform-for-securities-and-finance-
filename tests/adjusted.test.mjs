@@ -1,4 +1,4 @@
-import {adjustSina} from '../site/market.js'
+import {adjustSina,adjustedBars} from '../site/market.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -14,4 +14,36 @@ test('ex-date adjustment uses the divisor effective that session, leaving volume
     text.replace('"2"','"0"'),text.replace('06-04','06-06'),text.replace('06-04','02-30'),text+';foo()']){
     assert.throws(()=>adjustSina('sh601288',daily,bad))
   }
+})
+test('matching OHLC alone cannot validate a missing ex-date factor',async t=>{
+  const date='2026-12-25'
+  t.mock.method(Date,'now',()=>Date.parse(date+'T12:00Z'))
+  const s={id:'sh601288',name:'农业银行',previous:5,open:5,price:5,high:5,low:5,lots:60}
+  const daily=['2026-12-24',date].map((day,i)=>{
+    const price=i?'5':'10'
+    return {day,open:price,high:price,low:price,close:price,volume:'6000'}
+  })
+  let old='1'
+  t.mock.method(globalThis,'fetch',async url=>url.includes('qfq.js')?
+    new Response('var sh601288qfq='+JSON.stringify({total:2,data:[{d:date,f:'1'},{d:'1900-01-01',f:old}]})):
+    Response.json(daily))
+  await assert.rejects(adjustedBars(s,'sina',date))
+  old='2'
+  assert.deepEqual((await adjustedBars(s,'sina',date)).close,[5,5])
+})
+test('the model can verify the CSI 300 calendar via named quotes when primary feeds fail',async t=>{
+  const {benchmarkBars}=await import('../site/market.js')
+  const date='2026-12-25'
+  t.mock.method(Date,'now',()=>Date.parse(date+'T12:00Z'))
+  const qt=['1','CSI300','000300','4301','4300','4300']
+  qt[30]='20261225153000'
+  const daily=['2026-12-24',date].map(day=>({day,open:'4300',high:'4310',low:'4300',close:'4301',volume:'6000'}))
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.startsWith('https://qt.gtimg.cn/'))return new Response('v_sh000300="'+qt.join('~')+'";')
+    if(url.startsWith('https://quotes.sina.cn/'))return Response.json(daily)
+    throw Error('Unavailable')
+  })
+  assert.equal((await benchmarkBars(date)).source,'新浪财经 / 腾讯财经')
+  qt[2]='000001'
+  await assert.rejects(benchmarkBars(date))
 })

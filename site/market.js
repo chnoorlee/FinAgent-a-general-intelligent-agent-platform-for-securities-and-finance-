@@ -43,7 +43,7 @@ function decimal(value) {
 function readSeries(id, record) {
   const {source,name:rawName,rows,previous,stamp,price}=record
   const raw=source===rawSource
-  check(record.id===id && (source==='腾讯财经' || source==='东方财富' || source===ratioSource || (raw && canUseRaw(id))))
+  check(record.id===id && (source==='腾讯财经' || source==='东方财富' || source===ratioSource || (raw && (canUseRaw(id)||id==='sh000300'))))
   if(source==='腾讯财经' || raw) {
     check(typeof stamp==='string' && /^20\d\d-\d\d-\d\d (?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/.test(stamp))
     check(Number.isFinite(price) && price>0)
@@ -103,7 +103,7 @@ function readSeries(id, record) {
     // Sina's series has no code or update time. Match its session and opening
     // print against the named quote, and only show the date on the series.
     check(Number.isFinite(record.open) && Math.abs(opens.at(-1)-record.open)<.0051)
-    result.adjusted=false
+    if(isStock(id))result.adjusted=false
     result.asOf=day
   }
   return result
@@ -241,11 +241,13 @@ export async function adjustedBars(s,provider,date){
   const rows=adjustSina(id,daily,adjustments)
   const last=rows.at(-1)
   check(last[0]===date&&[s.open,s.price,s.high,s.low].every((x,i)=>Math.abs(Number(last[i+1])-x)<.0051))
+  // A stale adjustment file may agree with today's OHLC while missing an ex-date.
+  check(Math.abs(Number(rows.at(-2)[2])-s.previous)<=.0101)
   check(Math.abs(decimal(last[5])/100-s.lots)<=Math.max(1,s.lots*.001))
   return readSeries(id,{id,source:ratioSource,name:s.name,rows,previous:s.previous})
 }
 
-// Last-resort unadjusted bars for individual charts only. A quote from the
+// Last-resort unadjusted bars for individual charts and the CSI calendar. A quote from the
 // same session supplies the exchange, ticker, name and ex-rights reference.
 async function unadjusted(id) {
   const [daily,quote]=await Promise.all([
@@ -302,6 +304,14 @@ export async function barsForCache(id) {
 
 export async function loadBars(id, preferBackup=false) {
   return (await requestSeries(id,preferBackup,typeof window!=='undefined')).bars
+}
+
+// The CSI 300 index has no individual stock splits or dividend adjustments.
+export async function benchmarkBars(date) {
+  const id='sh000300'
+  const bars=await loadBars(id).catch(()=>null)
+  if(bars && !bars.partial && bars.dates.at(-1)===date && bars.close.length>=440)return bars
+  return readSeries(id,await unadjusted(id))
 }
 
 export async function loadMarket({progress,queueMs=12000,spacing=0}={}) {
